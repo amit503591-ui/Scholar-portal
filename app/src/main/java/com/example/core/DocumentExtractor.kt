@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.UUID
@@ -128,7 +129,7 @@ object DocumentExtractor {
                     val contentType = response.header("Content-Type").orEmpty().lowercase()
                     val bodyStream = response.body?.byteStream()
                         ?: throw IllegalStateException("Empty response from website.")
-                    val bytes = bodyStream.readNBytes(MAX_URL_BYTES)
+                    val bytes = bodyStream.readUpTo(MAX_URL_BYTES)
                     val lowerUrl = normalized.lowercase()
 
                     when {
@@ -222,7 +223,7 @@ object DocumentExtractor {
                     val contentType = response.header("Content-Type").orEmpty().lowercase()
                     val bodyStream = response.body?.byteStream()
                         ?: throw IllegalStateException("Empty response from link.")
-                    val bytes = bodyStream.readNBytes(MAX_URL_BYTES)
+                    val bytes = bodyStream.readUpTo(MAX_URL_BYTES)
                     val pathLower = parsedUri.path.orEmpty().lowercase()
                     val name = (parsedUri.lastPathSegment?.takeIf { it.isNotBlank() } ?: host).take(48)
 
@@ -387,7 +388,7 @@ object DocumentExtractor {
     }
 
     private fun extractLegacyDocText(inputStream: InputStream): String {
-        val bytes = inputStream.readNBytes(200_000)
+        val bytes = inputStream.readUpTo(200_000)
         val raw = String(bytes, Charsets.ISO_8859_1)
         val chunks = Regex("[A-Za-z0-9][A-Za-z0-9 ,.;:()'\"\\-?!/%\\n]{12,}")
             .findAll(raw)
@@ -418,5 +419,19 @@ object DocumentExtractor {
             .replace(Regex(" *\n *"), "\n")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
+    }
+
+    private fun InputStream.readUpTo(maxBytes: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var remaining = maxBytes
+        while (remaining > 0) {
+            val toRead = minOf(buffer.size, remaining)
+            val count = read(buffer, 0, toRead)
+            if (count == -1) break
+            output.write(buffer, 0, count)
+            remaining -= count
+        }
+        return output.toByteArray()
     }
 }
