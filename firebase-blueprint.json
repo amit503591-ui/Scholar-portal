@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student profile metadata synced across devices",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the student" },
+        "displayName": { "type": "string", "description": "Student display name" },
+        "selectedQualifications": { "type": "array", "description": "Selected educational qualifications" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on edit via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "BookmarkedJob": {
+      "title": "BookmarkedJob",
+      "description": "A government job bookmarked by the student",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "jobId": { "type": "string", "description": "Catalog ID of the government job" },
+        "title": { "type": "string", "description": "Job title" },
+        "category": { "type": "string", "description": "Job category" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "jobId", "title", "category", "createdAt", "updatedAt"]
+    },
+    "CareerPlan": {
+      "title": "CareerPlan",
+      "description": "Saved AI career and higher-education roadmap summary",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "focusGoal": { "type": "string", "description": "Target goal area" },
+        "qualifications": { "type": "array", "description": "Selected qualification strings" },
+        "profileSummary": { "type": "string", "description": "AI-generated profile summary" },
+        "topPaths": { "type": "array", "description": "Top recommended path titles" },
+        "nextSteps": { "type": "array", "description": "Immediate action steps" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "focusGoal", "qualifications", "profileSummary", "createdAt", "updatedAt"]
+    },
+    "PaperAnalysis": {
+      "title": "PaperAnalysis",
+      "description": "Saved AI document comparison report of most-asked topics and questions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Analysis title" },
+        "sourceNames": { "type": "array", "description": "Uploaded file names or URLs" },
+        "overview": { "type": "string", "description": "High-level comparison summary" },
+        "topTopics": { "type": "array", "description": "Most frequently asked topics" },
+        "topQuestions": { "type": "array", "description": "Most repeated exam questions" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "sourceNames", "overview", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated student profile document"
+    },
+    "/users/{userId}/bookmarkedJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/BookmarkedJob" },
+      "description": "Student bookmarked government jobs"
+    },
+    "/users/{userId}/careerPlans/{planId}": {
+      "schema": { "$ref": "#/entities/CareerPlan" },
+      "description": "Saved career and higher education roadmaps"
+    },
+    "/users/{userId}/paperAnalyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/PaperAnalysis" },
+      "description": "Saved multi-document AI topic and question analyses"
+    }
+  }
+}

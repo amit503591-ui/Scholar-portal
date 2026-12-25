@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 0 && data.displayName.size() <= 80 &&
+             (!('selectedQualifications' in data) || isValidStringList(data.selectedQualifications, 25)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBookmarkedJob(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.jobId is string && data.jobId.size() >= 1 && data.jobId.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCareerPlan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.focusGoal is string && data.focusGoal.size() >= 1 && data.focusGoal.size() <= 80 &&
+             isValidStringList(data.qualifications, 25) &&
+             data.profileSummary is string && data.profileSummary.size() >= 1 && data.profileSummary.size() <= 2000 &&
+             (!('topPaths' in data) || isValidStringList(data.topPaths, 20)) &&
+             (!('nextSteps' in data) || isValidStringList(data.nextSteps, 15)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaperAnalysis(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             isValidStringList(data.sourceNames, 20) &&
+             data.overview is string && data.overview.size() >= 1 && data.overview.size() <= 2000 &&
+             (!('topTopics' in data) || isValidStringList(data.topTopics, 30)) &&
+             (!('topQuestions' in data) || isValidStringList(data.topQuestions, 30)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'selectedQualifications', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'selectedQualifications', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /bookmarkedJobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(jobId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(jobId) &&
+                         incoming().keys().hasAll(['userId', 'jobId', 'title', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'jobId', 'title', 'category', 'createdAt', 'updatedAt']) &&
+                         isValidBookmarkedJob(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(jobId) &&
+                         isValidBookmarkedJob(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().jobId == existing().jobId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(jobId);
+      }
+
+      match /careerPlans/{planId} {
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         incoming().keys().hasAll(['userId', 'focusGoal', 'qualifications', 'profileSummary', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'focusGoal', 'qualifications', 'profileSummary', 'topPaths', 'nextSteps', 'createdAt', 'updatedAt']) &&
+                         isValidCareerPlan(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         isValidCareerPlan(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['focusGoal', 'qualifications', 'profileSummary', 'topPaths', 'nextSteps', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(planId);
+      }
+
+      match /paperAnalyses/{analysisId} {
+        allow get: if isOwner(userId) && isValidId(analysisId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(analysisId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'sourceNames', 'overview', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'sourceNames', 'overview', 'topTopics', 'topQuestions', 'createdAt', 'updatedAt']) &&
+                         isValidPaperAnalysis(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(analysisId) &&
+                         isValidPaperAnalysis(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sourceNames', 'overview', 'topTopics', 'topQuestions', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(analysisId);
+      }
+    }
+
+    // Collaborative Study Groups & Shared Flashcard Decks
+    function isGroupMember(groupId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/studyGroups/$(groupId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/studyGroups/$(groupId)).data.memberIds;
+    }
+
+    function isValidStudyGroup(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.joinCode is string && data.joinCode.size() >= 4 && data.joinCode.size() <= 16 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSharedDeck(data, authorId) {
+      return data.authorId is string && data.authorId == authorId &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.cards is list && data.cards.size() >= 1 && data.cards.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /studyGroups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       incoming().keys().hasAll(['name', 'joinCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'joinCode', 'ownerId', 'memberIds', 'createdAt', 'updatedAt']) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().joinCode == groupId &&
+                       incoming().memberIds.size() == 1 &&
+                       request.auth.uid in incoming().memberIds &&
+                       isValidStudyGroup(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       isValidStudyGroup(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().joinCode == existing().joinCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']) &&
+                       (
+                         // Member leaving or owner updating memberIds
+                         request.auth.uid in existing().memberIds ||
+                         // Joining: only appending self, keeping all existing members intact
+                         (
+                           incoming().memberIds.hasAll(existing().memberIds) &&
+                           incoming().memberIds.size() == existing().memberIds.size() + 1 &&
+                           request.auth.uid in incoming().memberIds
+                         )
+                       );
+
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      match /sharedDecks/{deckId} {
+        allow get, list: if isGroupMember(groupId);
+
+        allow create: if isGroupMember(groupId) &&
+                         isValidId(deckId) &&
+                         incoming().keys().hasAll(['authorId', 'authorName', 'title', 'subject', 'cards', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'subject', 'cards', 'createdAt', 'updatedAt']) &&
+                         isValidSharedDeck(incoming(), request.auth.uid);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         (existing().authorId == request.auth.uid ||
+                          get(/databases/$(database)/documents/studyGroups/$(groupId)).data.ownerId == request.auth.uid);
+      }
+    }
+  }
+}

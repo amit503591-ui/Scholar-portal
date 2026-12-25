@@ -1,0 +1,120 @@
+name: Build & Publish Signed APK Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag (e.g. v1.0.1). Leave blank to auto-generate.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Prepare release signing keystore (secret or ephemeral fallback)
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
+          if [ -n "$SECRET_KEYSTORE_B64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "Using repository signing secrets..."
+            echo "$SECRET_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=configured-secret" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets found — generating an ephemeral release keystore so the signed APK build succeeds."
+            EPHEMERAL_PASS="ephemeral_$(openssl rand -hex 12)"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=ScholarDesk CI, OU=Release, O=ScholarDesk, L=NA, ST=NA, C=IN"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral-key" >> "$GITHUB_ENV"
+          fi
+
+      - name: Ensure google-services.json fallback if absent
+        run: |
+          if [ ! -f "app/google-services.json" ]; then
+            echo "Note: app/google-services.json not found in repo; Gradle MissingGoogleServicesStrategy.WARN will proceed."
+          fi
+
+      - name: Build signed release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare versioned APK asset
+        id: meta
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          OUT_APK="app/build/outputs/apk/release/ScholarDesk-${TAG}.apk"
+          cp "$SRC_APK" "$OUT_APK"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$OUT_APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScholarDesk-${{ steps.meta.outputs.tag }}-apk
+          path: ${{ steps.meta.outputs.apk_path }}
+          retention-days: 30
+
+      - name: Publish GitHub Release with signed APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ScholarDesk ${{ steps.meta.outputs.tag }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            Automated signed Android APK release for **ScholarDesk**.
+            - **Signing mode:** `${{ env.SIGNING_MODE }}`
+            - To use a persistent signing key across updates, set `KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` in repository **Settings → Secrets and variables → Actions** (alias `upload`).
+          files: |
+            ${{ steps.meta.outputs.apk_path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

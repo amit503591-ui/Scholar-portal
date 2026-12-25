@@ -1,0 +1,93 @@
+package com.example.core
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.widget.RemoteViews
+import com.example.MainActivity
+import com.example.R
+import com.example.data.ExamFactsCatalog
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+class ScholarDeskWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        appWidgetIds.forEach { appWidgetId ->
+            updateSingleWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    companion object {
+        private const val PREFS = "scholardesk_widget_prefs"
+        private const val KEY_EXAM_NAME = "next_exam_name"
+        private const val KEY_EXAM_DATE = "next_exam_date_millis"
+
+        fun updateWidgetExamCountdown(context: Context, examName: String, dateMillis: Long) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_EXAM_NAME, examName)
+                .putLong(KEY_EXAM_DATE, dateMillis)
+                .apply()
+            refreshAllWidgets(context)
+        }
+
+        fun refreshAllWidgets(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, ScholarDeskWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            ids.forEach { id -> updateSingleWidget(context, manager, id) }
+        }
+
+        private fun updateSingleWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int
+        ) {
+            val views = RemoteViews(context.packageName, R.layout.widget_scholar_desk)
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val nextExam = prefs.getString(KEY_EXAM_NAME, null).orEmpty()
+            val nextDate = prefs.getLong(KEY_EXAM_DATE, 0L)
+
+            val countdownText = if (nextExam.isNotBlank() && nextDate > 0L) {
+                val diffMs = nextDate - System.currentTimeMillis()
+                val days = TimeUnit.MILLISECONDS.toDays(diffMs)
+                when {
+                    days > 0 -> "${nextExam.take(14)} • ${days}d left"
+                    days == 0L -> "${nextExam.take(14)} • Today"
+                    else -> "Add Next Exam"
+                }
+            } else {
+                "Exam Tracker"
+            }
+
+            val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+            val allTopics = ExamFactsCatalog.allTopics
+            val topic = allTopics[dayOfYear % allTopics.size]
+            val fact = topic.facts[dayOfYear % topic.facts.size]
+
+            views.setTextViewText(R.id.widget_countdown, countdownText)
+            views.setTextViewText(R.id.widget_topic, "${topic.subject}: ${topic.topic}")
+            views.setTextViewText(R.id.widget_fact, fact)
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                0,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+}

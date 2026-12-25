@@ -1,0 +1,6 @@
+{
+  "name": "ScholarDesk",
+  "description": "AI study companion and essay writing studio for students with offline decks, quizzes, and notes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

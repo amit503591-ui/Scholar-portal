@@ -1,0 +1,1030 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FilePresent
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.local.EssayEntity
+import com.example.data.local.FlashcardDeckEntity
+import com.example.data.model.HomeStats
+import com.example.data.model.countWords
+import com.example.data.model.formatRelativeTime
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Functions
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
+import com.example.data.model.ActiveToolOverlay
+import com.example.ui.components.ConnectivityPill
+import com.example.ui.components.OfflineNoticeBanner
+import java.util.Calendar
+
+@Composable
+fun HomeScreen(
+    studentName: String,
+    isOnline: Boolean,
+    stats: HomeStats,
+    recentDecks: List<FlashcardDeckEntity>,
+    recentEssays: List<EssayEntity>,
+    onOpenTutor: () -> Unit,
+    onOpenFlashcards: () -> Unit,
+    onOpenQuizzes: () -> Unit,
+    onOpenEssays: () -> Unit,
+    onOpenGovtJobs: () -> Unit,
+    onOpenCareerPath: () -> Unit,
+    onOpenPaperAi: () -> Unit,
+    onOpenDeck: (FlashcardDeckEntity) -> Unit,
+    onOpenEssay: (EssayEntity) -> Unit,
+    onOpenSettings: () -> Unit,
+    streakDays: Int = 0,
+    dueCardsCount: Int = 0,
+    isSignedIn: Boolean = false,
+    onOpenSignIn: () -> Unit = {},
+    onOpenToolOverlay: (ActiveToolOverlay) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val greeting = remember(studentName) {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val prefix = when {
+            hour < 12 -> "Good morning"
+            hour < 18 -> "Good afternoon"
+            else -> "Good evening"
+        }
+        if (studentName.isBlank()) prefix else "$prefix, $studentName"
+    }
+
+    val masteryFraction = if (stats.totalCards > 0) {
+        stats.masteredCards.toFloat() / stats.totalCards.toFloat()
+    } else 0f
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Top bar header
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = greeting,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "ScholarDesk",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ConnectivityPill(isOnline = isOnline)
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("home_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Study preferences",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Offline status banner
+            if (!isOnline) {
+                item { OfflineNoticeBanner(visible = true) }
+            }
+
+            // Daily Streak + SM-2 Due + Optional Guest Sync strip
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.ANALYTICS) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "${streakDays}d streak",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onOpenFlashcards() }
+                    ) {
+                        Text(
+                            "$dueCardsCount due today",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (!isSignedIn) {
+                        TextButton(
+                            onClick = onOpenSignIn,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("home_optional_signin_button")
+                        ) {
+                            Text("Sync (Optional)", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
+            // Hero Editorial Banner
+            item {
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(R.drawable.img_study_hero)
+                } else null
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                    ) {
+                        AsyncImage(
+                            model = R.drawable.img_study_hero,
+                            contentDescription = "Sunlit student study desk illustration",
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color(0xF2FAF7F2),
+                                        0.52f to Color(0xD9FAF7F2),
+                                        0.85f to Color(0x22FAF7F2),
+                                        1f to Color.Transparent
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(0.68f)
+                                .align(Alignment.CenterStart)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Exam clarity,\nwrite with voice.",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color(0xFF1B1C19)
+                            )
+                            Text(
+                                text = if (isOnline) {
+                                    "Ask the AI tutor, generate quizzes, or polish essays."
+                                } else {
+                                    "Offline desk ready. Review saved decks and essays anytime."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF3E3B35)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Button(
+                                onClick = onOpenTutor,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF1F4E5F),
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.testTag("hero_open_tutor_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Ask AI Tutor", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Progress & Offline Library Stats
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier.weight(1.15f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    progress = { masteryFraction },
+                                    modifier = Modifier.size(44.dp),
+                                    strokeWidth = 4.5.dp,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    strokeCap = StrokeCap.Round
+                                )
+                                Text(
+                                    text = "${(masteryFraction * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "${stats.masteredCards}/${stats.totalCards}",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Cards mastered",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier.weight(0.85f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "${stats.totalWordsWritten}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = "Essay words",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Study Tools Grid
+            item {
+                Text(
+                    text = "Study Studio",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "AI Tutor",
+                            subtitle = "Explain & Socratic",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            onClick = onOpenTutor,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_tutor_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Style,
+                            title = "Flashcards",
+                            subtitle = "${stats.deckCount} offline decks",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            onClick = onOpenFlashcards,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_flashcards_card")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Quiz,
+                            title = "Practice Quiz",
+                            subtitle = "${stats.quizCount} saved quizzes",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            onClick = onOpenQuizzes,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_quiz_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.EditNote,
+                            title = "Essay Studio",
+                            subtitle = "${stats.essayCount} active drafts",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = onOpenEssays,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_essays_card")
+                        )
+                    }
+                }
+            }
+
+            // Career, Govt Jobs & Paper AI Shortcuts
+            item {
+                Text(
+                    text = "Career & Competitive Exams",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CompactHubTile(
+                        icon = Icons.Rounded.AccountBalance,
+                        title = "Govt Jobs",
+                        subtitle = "20+ exam guides",
+                        container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenGovtJobs,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_govt_jobs_tile")
+                    )
+                    CompactHubTile(
+                        icon = Icons.Rounded.Explore,
+                        title = "Career Path",
+                        subtitle = "Multi-qual AI",
+                        container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        onClick = onOpenCareerPath,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_career_path_tile")
+                    )
+                    CompactHubTile(
+                        icon = Icons.Rounded.FilePresent,
+                        title = "Paper AI",
+                        subtitle = "Compare docs",
+                        container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        tint = MaterialTheme.colorScheme.secondary,
+                        onClick = onOpenPaperAi,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_paper_ai_tile")
+                    )
+                }
+            }
+
+            // More Study Tools (all 7 newly integrated capabilities)
+            item {
+                Text(
+                    text = "More Study Tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.FactCheck,
+                            title = "OMR & Paper Check",
+                            subtitle = "Scan answers & −ve marks",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.OMR_EVALUATOR) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_omr_evaluator_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.MenuBook,
+                            title = "Exam Facts Vault",
+                            subtitle = "National & State topics",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.SUBJECT_FACTS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_subject_facts_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.GridOn,
+                            title = "Bubble Simulator",
+                            subtitle = "Digital OMR + blank PDF",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.OMR_SIMULATOR) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_omr_simulator_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Functions,
+                            title = "Formulas & Packs",
+                            subtitle = "Shortcuts, हिंदी & offline",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.FORMULA_VAULT) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_formula_vault_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Bookmark,
+                            title = "Mistakes & History",
+                            subtitle = "Error tags & score trend",
+                            tint = MaterialTheme.colorScheme.error,
+                            container = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.MISTAKE_NOTEBOOK) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_mistakes_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Timer,
+                            title = "Focus Timer",
+                            subtitle = "Pomodoro & study streak",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.FOCUS_TIMER) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_focus_timer_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.LibraryBooks,
+                            title = "Old Papers & Keys",
+                            subtitle = "PYQs with explanations",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.PAST_PAPERS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_past_papers_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Computer,
+                            title = "CBT Full Mock",
+                            subtitle = "Section timer & palette",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CBT_MOCK) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_cbt_mock_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.EventNote,
+                            title = "Revision Planner",
+                            subtitle = "Spaced exam schedule",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.REVISION_PLANNER) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_revision_planner_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Speed,
+                            title = "Cutoff Estimator",
+                            subtitle = "Target safe-score bands",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CUTOFF_ESTIMATOR) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_cutoff_estimator_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Headphones,
+                            title = "Audio Revision",
+                            subtitle = "0.75×–2× + sleep timer",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.AUDIO_REVISION) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_audio_revision_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Keyboard,
+                            title = "Typing & Précis",
+                            subtitle = "WPM speed + word count",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.TYPING_TRAINER) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tool_typing_trainer_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.Newspaper,
+                            title = "Daily GK",
+                            subtitle = "Audio briefing",
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CURRENT_AFFAIRS) },
+                            modifier = Modifier.weight(1f).testTag("tool_current_affairs_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Checklist,
+                            title = "Syllabus",
+                            subtitle = "Track topics",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.SYLLABUS) },
+                            modifier = Modifier.weight(1f).testTag("tool_syllabus_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.CalendarMonth,
+                            title = "Calendar",
+                            subtitle = "Reminders",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.EXAM_CALENDAR) },
+                            modifier = Modifier.weight(1f).testTag("tool_calendar_tile")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.DocumentScanner,
+                            title = "Scan Notes",
+                            subtitle = "OCR & grade",
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.HANDWRITING_SCAN) },
+                            modifier = Modifier.weight(1f).testTag("tool_handwriting_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Mic,
+                            title = "Viva Coach",
+                            subtitle = "Voice mock",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.VOICE_COACH) },
+                            modifier = Modifier.weight(1f).testTag("tool_voice_coach_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Groups,
+                            title = "Groups",
+                            subtitle = "Share decks",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.STUDY_GROUPS) },
+                            modifier = Modifier.weight(1f).testTag("tool_groups_tile")
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.ANALYTICS) }
+                            .testTag("tool_analytics_row")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Streak & Weak-Topic Heatmap", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "14-day activity log & subject accuracy breakdown",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // Recent Flashcard Decks
+            if (recentDecks.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Offline Flashcard Decks",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        TextButton(onClick = onOpenFlashcards) {
+                            Text("View all")
+                        }
+                    }
+                }
+                items(recentDecks.take(2), key = { "deck_${it.id}" }) { deck ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onOpenDeck(deck) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Style,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = deck.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${deck.subject} • ${deck.difficulty}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open deck",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Recent Essays
+            if (recentEssays.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Recent Essays",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        TextButton(onClick = onOpenEssays) {
+                            Text("View all")
+                        }
+                    }
+                }
+                items(recentEssays.take(2), key = { "essay_${it.id}" }) { essay ->
+                    val words = countWords(essay.content)
+                    val progress = (words.toFloat() / essay.targetWords.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onOpenEssay(essay) }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = essay.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${essay.essayType} • $words / ${essay.targetWords} words",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatRelativeTime(essay.updatedAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun QuickToolCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tint: Color,
+    container: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f),
+                shape = CircleShape,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactHubTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    container: Color,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
