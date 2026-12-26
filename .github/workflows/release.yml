@@ -72,10 +72,15 @@ jobs:
             echo "SIGNING_MODE=ephemeral-key" >> "$GITHUB_ENV"
           fi
 
-      - name: Ensure google-services.json fallback if absent
+      - name: Configure google-services.json (optional secret)
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
-          if [ ! -f "app/google-services.json" ]; then
-            echo "Note: app/google-services.json not found in repo; Gradle MissingGoogleServicesStrategy.WARN will proceed."
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "Decoding GOOGLE_SERVICES_JSON_B64 secret into app/google-services.json..."
+            echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+          elif [ ! -f "app/google-services.json" ]; then
+            echo "Note: app/google-services.json not found in repo; building with MissingGoogleServicesStrategy.WARN (Google Sign-In disabled unless GOOGLE_SERVICES_JSON_B64 is set)."
           fi
 
       - name: Build signed release APK
