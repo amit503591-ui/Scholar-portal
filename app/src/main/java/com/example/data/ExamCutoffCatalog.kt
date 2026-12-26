@@ -254,6 +254,66 @@ object ExamCutoffCatalog {
                 "ST" to (44 to 54)
             ),
             note = "Reference band only — verify official commission cutoffs after each cycle."
+        ),
+        ExamCutoffEntry(
+            id = "rssb_cet_rj",
+            examName = "RSSB CET (Grad & 12th Level)",
+            scope = "State",
+            maxMarks = 300,
+            stage = "Prelims",
+            cutoffsPct = mapOf(
+                "General" to (58 to 68),
+                "OBC" to (56 to 66),
+                "EWS" to (55 to 64),
+                "SC" to (48 to 58),
+                "ST" to (45 to 55)
+            ),
+            note = "Qualifying score / 15× shortlist depends on vacancy count; Rajasthan GK, Hindi & Computer are high-yield."
+        ),
+        ExamCutoffEntry(
+            id = "rssb_patwari_vdo",
+            examName = "RSSB Patwari / VDO",
+            scope = "State",
+            maxMarks = 300,
+            stage = "Mains",
+            cutoffsPct = mapOf(
+                "General" to (68 to 76),
+                "OBC" to (66 to 74),
+                "EWS" to (64 to 72),
+                "SC" to (58 to 66),
+                "ST" to (56 to 64)
+            ),
+            note = "Reference band only — verify official RSSB normalization & final cutoffs."
+        ),
+        ExamCutoffEntry(
+            id = "rssb_ldc_pashu",
+            examName = "RSSB LDC / Pashu Parichar",
+            scope = "State",
+            maxMarks = 150,
+            stage = "Written",
+            cutoffsPct = mapOf(
+                "General" to (65 to 74),
+                "OBC" to (63 to 72),
+                "EWS" to (61 to 70),
+                "SC" to (55 to 64),
+                "ST" to (52 to 62)
+            ),
+            note = "Reference band only — check category-wise TSP/Non-TSP cutoffs on the official RSSB portal."
+        ),
+        ExamCutoffEntry(
+            id = "rssb_bci",
+            examName = "RSSB Basic Computer Instructor (BCI)",
+            scope = "State",
+            maxMarks = 200,
+            stage = "Paper I + II",
+            cutoffsPct = mapOf(
+                "General" to (50 to 58),
+                "OBC" to (47 to 55),
+                "EWS" to (46 to 54),
+                "SC" to (38 to 45),
+                "ST" to (36 to 43)
+            ),
+            note = "Requires minimum 40% in each paper (35% for SC/ST) per RSSB rules; Paper-II CS fundamentals decide merit."
         )
     )
 }

@@ -23,6 +23,10 @@ class PreferencesStore(private val context: Context) {
         val CITATION_STYLE = stringPreferencesKey("citation_style")
         val BIRTH_DATE_ISO = stringPreferencesKey("birth_date_iso")
         val EXAM_CATEGORY = stringPreferencesKey("exam_category")
+        val BOOKMARKED_IDS = stringPreferencesKey("bookmarked_ids_csv")
+        val HINDI_MODE = booleanPreferencesKey("hindi_mode_enabled")
+        val TARGET_EXAM_NAME = stringPreferencesKey("target_exam_name")
+        val TARGET_EXAM_DATE_ISO = stringPreferencesKey("target_exam_date_iso")
     }
 
     val darkModeFlow: Flow<Boolean?> = context.scholarDataStore.data.map { prefs ->
@@ -45,6 +49,27 @@ class PreferencesStore(private val context: Context) {
 
     val examCategoryFlow: Flow<String> = context.scholarDataStore.data.map { prefs ->
         prefs[Keys.EXAM_CATEGORY] ?: "General"
+    }
+
+    val bookmarkedIdsFlow: Flow<Set<String>> = context.scholarDataStore.data.map { prefs ->
+        prefs[Keys.BOOKMARKED_IDS]
+            .orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    val hindiModeFlow: Flow<Boolean> = context.scholarDataStore.data.map { prefs ->
+        prefs[Keys.HINDI_MODE] ?: false
+    }
+
+    val targetExamNameFlow: Flow<String> = context.scholarDataStore.data.map { prefs ->
+        prefs[Keys.TARGET_EXAM_NAME] ?: "RSSB CET Grad / RRB NTPC"
+    }
+
+    val targetExamDateIsoFlow: Flow<String> = context.scholarDataStore.data.map { prefs ->
+        prefs[Keys.TARGET_EXAM_DATE_ISO] ?: "2027-02-15"
     }
 
     suspend fun setThemeMode(darkModeOverride: Boolean?) {
@@ -74,6 +99,34 @@ class PreferencesStore(private val context: Context) {
         context.scholarDataStore.edit { prefs ->
             prefs[Keys.BIRTH_DATE_ISO] = birthDateIso.trim()
             prefs[Keys.EXAM_CATEGORY] = category.trim().ifBlank { "General" }
+        }
+    }
+
+    suspend fun toggleBookmark(id: String) {
+        val clean = id.trim()
+        if (clean.isEmpty()) return
+        context.scholarDataStore.edit { prefs ->
+            val current = prefs[Keys.BOOKMARKED_IDS]
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!current.add(clean)) current.remove(clean)
+            prefs[Keys.BOOKMARKED_IDS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun setHindiMode(enabled: Boolean) {
+        context.scholarDataStore.edit { prefs ->
+            prefs[Keys.HINDI_MODE] = enabled
+        }
+    }
+
+    suspend fun setTargetExamCountdown(name: String, dateIso: String) {
+        context.scholarDataStore.edit { prefs ->
+            prefs[Keys.TARGET_EXAM_NAME] = name.trim().ifBlank { "Target Exam" }
+            prefs[Keys.TARGET_EXAM_DATE_ISO] = dateIso.trim()
         }
     }
 }

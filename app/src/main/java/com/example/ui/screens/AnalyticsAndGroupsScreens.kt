@@ -54,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -365,9 +367,12 @@ fun StudyGroupsScreen(
     val allCards by toolsViewModel.allCardsForSharing.collectAsStateWithLifecycle()
     val status by toolsViewModel.status.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var showSharePicker by remember { mutableStateOf(false) }
+    var showOfflineSharePicker by remember { mutableStateOf(false) }
+    var showImportCodeDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -388,10 +393,59 @@ fun StudyGroupsScreen(
                 Column {
                     Text("Study Groups & Shared Decks", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Collaborate using invite codes & import decks offline",
+                        "Offline share codes work free with no API key or sign-in",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                        Text("Zero-Cloud Deck Sharing", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        "Share flashcard decks directly via WhatsApp, Telegram, SMS, or Email using offline share codes. No Firebase, server, API key, or login required.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { showOfflineSharePicker = true },
+                            enabled = localDecks.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("offline_share_deck_button")
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share Deck")
+                        }
+                        OutlinedButton(
+                            onClick = { showImportCodeDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("offline_import_deck_button")
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import Code")
+                        }
+                    }
                 }
             }
 
@@ -666,6 +720,87 @@ fun StudyGroupsScreen(
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { showSharePicker = false }) { Text("Close") } }
+        )
+    }
+
+    if (showOfflineSharePicker) {
+        AlertDialog(
+            onDismissRequest = { showOfflineSharePicker = false },
+            title = { Text("Share Deck via Code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    localDecks.forEach { deck ->
+                        val cards = allCards.filter { it.deckId == deck.id }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    val code = toolsViewModel.buildOfflineDeckShareCode(deck, cards)
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "ScholarDesk Deck: ${deck.title}")
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "Import '${deck.title}' (${cards.size} cards) in ScholarDesk → Study Groups → Import Code:\n\n$code"
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share Flashcard Deck"))
+                                    showOfflineSharePicker = false
+                                }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(deck.title, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${deck.subject} • ${cards.size} cards • Zero cloud required",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showOfflineSharePicker = false }) { Text("Close") } }
+        )
+    }
+
+    if (showImportCodeDialog) {
+        var rawCode by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportCodeDialog = false },
+            title = { Text("Import Offline Deck Code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste a SCHOLARDESK_DECK:... code or exported deck JSON from a classmate.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = rawCode,
+                        onValueChange = { rawCode = it },
+                        label = { Text("Share code or JSON") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth().testTag("offline_import_code_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        toolsViewModel.importOfflineDeckShareCode(rawCode)
+                        showImportCodeDialog = false
+                    },
+                    enabled = rawCode.isNotBlank(),
+                    modifier = Modifier.testTag("offline_import_confirm_button")
+                ) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { showImportCodeDialog = false }) { Text("Cancel") } }
         )
     }
 }

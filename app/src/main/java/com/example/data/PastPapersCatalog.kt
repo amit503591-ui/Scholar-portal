@@ -160,5 +160,5 @@ object PastPapersCatalog {
                 PastPaperQuestion(5, "Aqua Regia is a freshly prepared mixture of concentrated HCl and HNO₃ in the ratio:", listOf("1 : 3", "3 : 1", "2 : 1", "1 : 1"), 1, "3 parts HCl to 1 part HNO₃ dissolves noble metals like gold and platinum.")
             )
         )
-    )
+    ) + ExtraPastPapersCatalog.papers + RssbRajasthanCatalog.papers + BasicComputerInstructorCatalog.papers + RrbNtpcCetGradCatalog.papers + AdvancedStudyPacksCatalog.papers
 }

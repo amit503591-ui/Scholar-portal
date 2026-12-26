@@ -498,5 +498,5 @@ object ExamFactsCatalog {
                 "Modern Polity/Econ: Poverty and Un-British Rule in India (Dadabhai Naoroji), India Wins Freedom (Maulana Abul Kalam Azad), Wings of Fire (A.P.J. Abdul Kalam)."
             )
         )
-    )
+    ) + ExtraStudyMaterialCatalog.topics + RssbRajasthanCatalog.topics + BasicComputerInstructorCatalog.topics + RrbNtpcCetGradCatalog.topics + AdvancedStudyPacksCatalog.topics
 }

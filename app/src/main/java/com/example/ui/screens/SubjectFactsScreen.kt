@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -35,12 +37,15 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +55,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,13 +82,15 @@ import com.example.ui.components.OfflineNoticeBanner
 import com.example.ui.viewmodel.ToolStatus
 import com.example.ui.viewmodel.ToolsViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SubjectFactsScreen(
     toolsViewModel: ToolsViewModel,
     isOnline: Boolean,
     onBack: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    bookmarkedIds: Set<String> = emptySet(),
+    onToggleBookmark: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -92,35 +100,53 @@ fun SubjectFactsScreen(
     val activeSpeechId by audioPlayer.activeKey.collectAsStateWithLifecycle()
     val status by toolsViewModel.status.collectAsStateWithLifecycle()
     val aiFactCard by toolsViewModel.aiFactCard.collectAsStateWithLifecycle()
+    val isRefreshing by toolsViewModel.isRefreshingSources.collectAsStateWithLifecycle()
+    val liveTopics by toolsViewModel.liveTopics.collectAsStateWithLifecycle()
+    val duplicateReport by toolsViewModel.lastDuplicateReport.collectAsStateWithLifecycle()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedLevel by remember { mutableStateOf("All") }
     var selectedSubject by remember { mutableStateOf("All") }
+    var selectedExamTag by remember { mutableStateOf("All") }
     var expandedTopicId by remember { mutableStateOf<String?>(ExamFactsCatalog.allTopics.firstOrNull()?.id) }
+    var quickQuizTopic by remember { mutableStateOf<ExamFactTopic?>(null) }
+
+    val quickExamFilters = remember {
+        listOf("All", "RSSB", "CET", "BCI", "RPSC", "SSC", "UPSC", "RRB", "NTPC", "IBPS", "REET", "CTET")
+    }
 
     var showAiGenerator by remember { mutableStateOf(false) }
     var aiTopicInput by remember { mutableStateOf("") }
     var aiExamScopeInput by remember { mutableStateOf("National & State PSC") }
 
-    val filteredTopics = remember(searchQuery, selectedLevel, selectedSubject) {
-        ExamFactsCatalog.allTopics.filter { item ->
+    val allCombinedTopics = remember(liveTopics) { liveTopics + ExamFactsCatalog.allTopics }
+    val filteredTopics = remember(searchQuery, selectedLevel, selectedSubject, selectedExamTag, allCombinedTopics) {
+        allCombinedTopics.filter { item ->
             val levelMatch = selectedLevel == "All" ||
                 item.level.equals("Both", ignoreCase = true) ||
                 item.level.equals(selectedLevel, ignoreCase = true)
             val subjectMatch = selectedSubject == "All" ||
                 item.subject.equals(selectedSubject, ignoreCase = true)
+            val examTagMatch = selectedExamTag == "All" ||
+                item.topic.contains(selectedExamTag, true) ||
+                item.examTags.any { it.contains(selectedExamTag, true) }
             val q = searchQuery.trim()
             val queryMatch = q.isBlank() ||
                 item.topic.contains(q, true) ||
                 item.subject.contains(q, true) ||
                 item.examTags.any { it.contains(q, true) } ||
                 item.facts.any { it.contains(q, true) }
-            levelMatch && subjectMatch && queryMatch
+            levelMatch && subjectMatch && examTagMatch && queryMatch
         }
     }
 
     val isLoading = status is ToolStatus.Loading
 
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { toolsViewModel.refreshFromMultipleSources(isOnline) },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
@@ -129,6 +155,29 @@ fun SubjectFactsScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                val report = duplicateReport
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${allCombinedTopics.size} topics • Pull down to fetch & deduplicate",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { toolsViewModel.runDuplicateAudit() },
+                        modifier = Modifier.testTag("facts_check_duplicates_button")
+                    ) {
+                        Text(
+                            if (report == null) "Check Duplicates"
+                            else "${report.duplicateTopicsFound + report.duplicateQuestionsFound} dup(s)"
+                        )
+                    }
+                }
+            }
             // Header
             item {
                 Row(
@@ -415,6 +464,32 @@ fun SubjectFactsScreen(
                 }
             }
 
+            // Exam-Wise Quick Filter Chips
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Exam:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    quickExamFilters.forEach { tag ->
+                        FilterChip(
+                            selected = selectedExamTag == tag,
+                            onClick = { selectedExamTag = tag },
+                            label = { Text(if (tag == "All") "All" else tag) },
+                            modifier = Modifier.testTag("facts_exam_chip_${tag.lowercase()}")
+                        )
+                    }
+                }
+            }
+
             // Subject Filter Chips
             item {
                 Row(
@@ -462,6 +537,9 @@ fun SubjectFactsScreen(
                         topic = topic,
                         expanded = expandedTopicId == topic.id,
                         isPlaying = isSpeaking && activeSpeechId == speechKey,
+                        isBookmarked = bookmarkedIds.contains(topic.id),
+                        onToggleBookmark = { onToggleBookmark(topic.id) },
+                        onQuickQuiz = { quickQuizTopic = topic },
                         onToggleExpand = {
                             expandedTopicId = if (expandedTopicId == topic.id) null else topic.id
                         },
@@ -500,6 +578,56 @@ fun SubjectFactsScreen(
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
+    }
+
+    quickQuizTopic?.let { qTopic ->
+        var idx by remember(qTopic.id) { mutableStateOf(0) }
+        var revealed by remember(qTopic.id) { mutableStateOf(false) }
+        val factList = qTopic.facts.take(5)
+        val currentFact = factList.getOrNull(idx).orEmpty()
+        val parts = currentFact.split(":", limit = 2)
+        val prompt = if (parts.size == 2) "Recall key facts about: ${parts[0].trim()}?" else "Recall point #${idx + 1} from ${qTopic.topic}:"
+        val answer = if (parts.size == 2) parts[1].trim() else currentFact
+
+        AlertDialog(
+            onDismissRequest = { quickQuizTopic = null },
+            title = { Text("Quick Recall (${idx + 1}/${factList.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(qTopic.topic, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(prompt, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    if (revealed) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(answer, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
+                        }
+                    } else {
+                        OutlinedButton(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Reveal Answer")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (idx + 1 < factList.size) {
+                        idx++
+                        revealed = false
+                    } else {
+                        quickQuizTopic = null
+                    }
+                }) {
+                    Text(if (idx + 1 < factList.size) "Next" else "Done")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { quickQuizTopic = null }) { Text("Close") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -508,6 +636,9 @@ private fun ExamFactTopicCard(
     topic: ExamFactTopic,
     expanded: Boolean,
     isPlaying: Boolean,
+    isBookmarked: Boolean = false,
+    onToggleBookmark: () -> Unit = {},
+    onQuickQuiz: () -> Unit = {},
     onToggleExpand: () -> Unit,
     onToggleAudio: () -> Unit,
     onSaveNotes: () -> Unit,
@@ -600,6 +731,16 @@ private fun ExamFactTopicCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        OutlinedButton(onClick = onQuickQuiz) {
+                            Icon(Icons.Rounded.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Quick Quiz")
+                        }
+                        OutlinedButton(onClick = onToggleBookmark) {
+                            Icon(if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isBookmarked) "Saved" else "Bookmark")
+                        }
                         OutlinedButton(onClick = onToggleAudio) {
                             Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))

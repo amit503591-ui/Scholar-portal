@@ -272,6 +272,7 @@ fun SettingsBottomSheet(
     onCitationChange: (CitationStyle) -> Unit,
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null,
+    onCheckUpdates: (() -> Unit)? = null,
     onDeleteAllLocalData: (() -> Unit)? = null,
     onSignIn: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null
@@ -418,6 +419,20 @@ fun SettingsBottomSheet(
                     ) {
                         Text("Restore JSON")
                     }
+                }
+            }
+
+            if (onCheckUpdates != null) {
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onCheckUpdates()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_check_updates_btn")
+                ) {
+                    Text("Check for App Updates (GitHub)")
                 }
             }
 

@@ -1251,4 +1251,172 @@ class ToolsViewModel(
             _snackbarMessage.value = "All local study data deleted."
         }
     }
+
+    // --- Zero-Firebase Offline Deck Sharing (Base64 Share Codes / JSON) ---
+    fun buildOfflineDeckShareCode(deck: FlashcardDeckEntity, cards: List<FlashcardEntity>): String {
+        val cardsArray = JSONArray()
+        cards.take(100).forEach { card ->
+            cardsArray.put(
+                JSONObject()
+                    .put("front", card.front)
+                    .put("back", card.back)
+                    .put("hint", card.hint)
+            )
+        }
+        val payload = JSONObject()
+            .put("title", deck.title.ifBlank { "Shared Deck" })
+            .put("subject", deck.subject.ifBlank { "General" })
+            .put("difficulty", deck.difficulty.ifBlank { "Standard" })
+            .put("cards", cardsArray)
+            .toString()
+        val encoded = android.util.Base64.encodeToString(
+            payload.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+        return "SCHOLARDESK_DECK:$encoded"
+    }
+
+    fun importOfflineDeckShareCode(rawInput: String) {
+        viewModelScope.launch {
+            runCatching {
+                val trimmed = rawInput.trim()
+                if (trimmed.isBlank()) throw IllegalArgumentException("Paste a share code or deck JSON first.")
+                val jsonText = if (trimmed.startsWith("SCHOLARDESK_DECK:", ignoreCase = true)) {
+                    val b64 = trimmed.substringAfter(":").replace(Regex("\\s+"), "")
+                    val decoded = android.util.Base64.decode(
+                        b64,
+                        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                    )
+                    String(decoded, Charsets.UTF_8)
+                } else {
+                    trimmed
+                }
+                val obj = JSONObject(jsonText)
+                val title = obj.optString("title", "Imported Deck").trim().take(120).ifBlank { "Imported Deck" }
+                val subject = obj.optString("subject", "General").trim().take(60).ifBlank { "General" }
+                val difficulty = obj.optString("difficulty", "Standard").trim().take(40).ifBlank { "Standard" }
+                val arr = obj.optJSONArray("cards") ?: throw IllegalArgumentException("No cards array found in code.")
+                val cards = mutableListOf<GeneratedFlashcard>()
+                for (i in 0 until minOf(arr.length(), 150)) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val front = item.optString("front").trim()
+                    val back = item.optString("back").trim()
+                    if (front.isNotBlank() && back.isNotBlank()) {
+                        cards.add(GeneratedFlashcard(front = front, back = back, hint = item.optString("hint").trim()))
+                    }
+                }
+                if (cards.isEmpty()) throw IllegalArgumentException("No valid flashcards found in that share code.")
+                repository.createDeckWithCards(title = title, subject = subject, difficulty = difficulty, cards = cards)
+                title to cards.size
+            }.onSuccess { (title, count) ->
+                _snackbarMessage.value = "Imported '$title' ($count cards) offline — no account needed!"
+            }.onFailure { err ->
+                _snackbarMessage.value = "Import failed: ${err.localizedMessage ?: "Invalid share code."}"
+            }
+        }
+    }
+
+    // --- Multi-Source Pull-to-Refresh & Duplicate Content Checker ---
+    private val _isRefreshingSources = MutableStateFlow(false)
+    val isRefreshingSources: StateFlow<Boolean> = _isRefreshingSources.asStateFlow()
+
+    private val _liveTopics = MutableStateFlow<List<com.example.data.model.ExamFactTopic>>(emptyList())
+    val liveTopics: StateFlow<List<com.example.data.model.ExamFactTopic>> = _liveTopics.asStateFlow()
+
+    private val _livePapers = MutableStateFlow<List<com.example.data.PastQuestionPaper>>(emptyList())
+    val livePapers: StateFlow<List<com.example.data.PastQuestionPaper>> = _livePapers.asStateFlow()
+
+    private val _sourceStatuses = MutableStateFlow<List<com.example.data.SourceFetchStatus>>(emptyList())
+    val sourceStatuses: StateFlow<List<com.example.data.SourceFetchStatus>> = _sourceStatuses.asStateFlow()
+
+    private val _lastDuplicateReport = MutableStateFlow<com.example.data.DuplicateAuditReport?>(null)
+    val lastDuplicateReport: StateFlow<com.example.data.DuplicateAuditReport?> = _lastDuplicateReport.asStateFlow()
+
+    fun refreshFromMultipleSources(isOnline: Boolean) {
+        if (_isRefreshingSources.value) return
+        viewModelScope.launch {
+            _isRefreshingSources.value = true
+            try {
+                val allExistingTopics = com.example.data.ExamFactsCatalog.allTopics + _liveTopics.value
+                val allExistingPapers = com.example.data.PastPapersCatalog.papers + _livePapers.value
+
+                if (!isOnline) {
+                    val audit = com.example.data.ContentDeduplicator.auditCatalogs(allExistingTopics, allExistingPapers)
+                    _lastDuplicateReport.value = audit
+                    _snackbarMessage.value = "Offline mode: checked ${audit.totalTopicsChecked} topics & ${audit.totalQuestionsChecked} questions (${audit.duplicateTopicsFound + audit.duplicateQuestionsFound} duplicates)."
+                    return@launch
+                }
+
+                val existingAffairs = currentAffairs.value.flatMap { decodeCurrentAffairs(it).items }
+                val sync = com.example.data.MultiSourceContentFetcher.fetchAllSources(
+                    existingTopics = allExistingTopics,
+                    existingPapers = allExistingPapers,
+                    existingAffairs = existingAffairs
+                )
+                _sourceStatuses.value = sync.statuses
+
+                if (sync.topics.isNotEmpty()) {
+                    _liveTopics.value = sync.topics + _liveTopics.value
+                }
+                sync.triviaPaper?.let { newPaper ->
+                    _livePapers.value = listOf(newPaper) + _livePapers.value.take(5)
+                }
+                if (sync.affairsItems.isNotEmpty()) {
+                    val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    val itemsJson = JSONArray().apply {
+                        sync.affairsItems.forEach {
+                            put(
+                                JSONObject()
+                                    .put("category", it.category)
+                                    .put("headline", it.headline)
+                                    .put("keyPoints", it.keyPoints)
+                                    .put("examTakeaway", it.examTakeaway)
+                            )
+                        }
+                    }
+                    repository.saveCurrentAffairs(
+                        CurrentAffairsEntity(
+                            dateKey = dateKey,
+                            title = "Multi-Source Digest (${sync.affairsItems.size} unique)",
+                            examFocus = "BBC India • The Hindu • Deduplicated",
+                            itemsJson = JSONObject()
+                                .put("overview", "Fetched from multiple RSS feeds with automatic SHA-256 & Jaccard duplicate removal (${sync.totalDuplicatesRemoved} skipped).")
+                                .put("items", itemsJson)
+                                .toString()
+                        )
+                    )
+                }
+
+                val updatedAudit = com.example.data.ContentDeduplicator.auditCatalogs(
+                    com.example.data.ExamFactsCatalog.allTopics + _liveTopics.value,
+                    com.example.data.PastPapersCatalog.papers + _livePapers.value
+                )
+                _lastDuplicateReport.value = updatedAudit
+
+                val okSources = sync.statuses.count { it.succeeded }
+                val totalAdded = sync.topics.size + (sync.triviaPaper?.questions?.size ?: 0) + sync.affairsItems.size
+                _snackbarMessage.value = "Refreshed $okSources/${sync.statuses.size} sources • +$totalAdded unique items • ${sync.totalDuplicatesRemoved} duplicates skipped."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Multi-source refresh failed", e)
+                _snackbarMessage.value = "Refresh failed: ${e.localizedMessage ?: "check connection"}"
+            } finally {
+                _isRefreshingSources.value = false
+            }
+        }
+    }
+
+    fun runDuplicateAudit() {
+        val allTopics = com.example.data.ExamFactsCatalog.allTopics + _liveTopics.value
+        val allPapers = com.example.data.PastPapersCatalog.papers + _livePapers.value
+        val audit = com.example.data.ContentDeduplicator.auditCatalogs(allTopics, allPapers)
+        _lastDuplicateReport.value = audit
+        val totalDups = audit.duplicateTopicsFound + audit.duplicateQuestionsFound
+        _snackbarMessage.value = if (totalDups == 0) {
+            "Clean! Scanned ${audit.totalTopicsChecked} topics & ${audit.totalQuestionsChecked} questions — 0 duplicates."
+        } else {
+            "Found $totalDups near-duplicate(s) across ${audit.totalTopicsChecked} topics & ${audit.totalQuestionsChecked} questions."
+        }
+    }
 }

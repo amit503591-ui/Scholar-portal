@@ -86,6 +86,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import com.example.data.model.ActiveToolOverlay
 import com.example.ui.components.ConnectivityPill
@@ -114,6 +115,9 @@ fun HomeScreen(
     isSignedIn: Boolean = false,
     onOpenSignIn: () -> Unit = {},
     onOpenToolOverlay: (ActiveToolOverlay) -> Unit = {},
+    targetExamName: String = "RSSB CET Grad / RRB NTPC",
+    targetExamDateIso: String = "2027-02-15",
+    onCheckUpdates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val greeting = remember(studentName) {
@@ -239,6 +243,63 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_optional_signin_button")
                         ) {
                             Text("Sync (Optional)", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
+            // Exam Countdown + Power-Ups + GitHub Updates Strip
+            item {
+                val daysLeft = remember(targetExamDateIso) { computeDaysUntil(targetExamDateIso) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.POWER_HUB) }
+                            .testTag("home_power_hub_tile")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (daysLeft != null && daysLeft >= 0) "$daysLeft Days Left" else "Power-Ups",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "$targetExamName • Drills, Map & Saved",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onCheckUpdates() }
+                            .testTag("home_check_updates_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = "Check GitHub updates",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Updates", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

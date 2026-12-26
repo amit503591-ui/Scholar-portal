@@ -70,6 +70,7 @@ import com.example.data.model.HomeStats
 import com.example.data.model.MainTab
 import com.example.data.model.PrepSubTab
 import com.example.data.model.computeStreakDays
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
@@ -89,6 +90,7 @@ import com.example.ui.screens.MistakeNotebookScreen
 import com.example.ui.screens.OmrEvaluatorScreen
 import com.example.ui.screens.OmrSimulatorScreen
 import com.example.ui.screens.PastPapersScreen
+import com.example.ui.screens.PowerHubScreen
 import com.example.ui.screens.RevisionPlannerScreen
 import com.example.ui.screens.StudyGroupsScreen
 import com.example.ui.screens.SubjectFactsScreen
@@ -236,6 +238,10 @@ private fun ScholarDeskApp(
     val preferredCitation by prefsStore.citationStyleFlow.collectAsStateWithLifecycle(initialValue = CitationStyle.APA)
     val birthDateIso by prefsStore.birthDateIsoFlow.collectAsStateWithLifecycle(initialValue = "")
     val examCategory by prefsStore.examCategoryFlow.collectAsStateWithLifecycle(initialValue = "General")
+    val bookmarkedIds by prefsStore.bookmarkedIdsFlow.collectAsStateWithLifecycle(initialValue = emptySet())
+    val hindiMode by prefsStore.hindiModeFlow.collectAsStateWithLifecycle(initialValue = false)
+    val targetExamName by prefsStore.targetExamNameFlow.collectAsStateWithLifecycle(initialValue = "RSSB CET Grad / RRB NTPC")
+    val targetExamDateIso by prefsStore.targetExamDateIsoFlow.collectAsStateWithLifecycle(initialValue = "2027-02-15")
     val homeStats by repository.homeStats.collectAsStateWithLifecycle(initialValue = HomeStats())
     val recentDecks by prepViewModel.decks.collectAsStateWithLifecycle()
     val allCards by prepViewModel.allCards.collectAsStateWithLifecycle()
@@ -255,6 +261,7 @@ private fun ScholarDeskApp(
     var careerSubTab by remember { mutableStateOf(CareerSubTab.GOVT_JOBS) }
     var activeOverlay by remember { mutableStateOf<ActiveToolOverlay?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     val resolvedName = studentName.ifBlank {
         user?.displayName?.substringBefore(" ").orEmpty()
@@ -344,7 +351,11 @@ private fun ScholarDeskApp(
                                 viewModel = toolsViewModel,
                                 isOnline = isOnline,
                                 onBack = { activeOverlay = null },
-                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                hindiMode = hindiMode,
+                                onToggleHindi = { scope.launch { prefsStore.setHindiMode(!hindiMode) } }
                             )
                             ActiveToolOverlay.SYLLABUS -> SyllabusTrackerScreen(
                                 viewModel = toolsViewModel,
@@ -401,7 +412,9 @@ private fun ScholarDeskApp(
                                 toolsViewModel = toolsViewModel,
                                 isOnline = isOnline,
                                 onBack = { activeOverlay = null },
-                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } }
                             )
                             ActiveToolOverlay.OMR_SIMULATOR -> OmrSimulatorScreen(
                                 toolsVm = toolsViewModel,
@@ -442,7 +455,23 @@ private fun ScholarDeskApp(
                             )
                             ActiveToolOverlay.PAST_PAPERS -> PastPapersScreen(
                                 toolsVm = toolsViewModel,
-                                onBack = { activeOverlay = null }
+                                onBack = { activeOverlay = null },
+                                isOnline = isOnline
+                            )
+                            ActiveToolOverlay.POWER_HUB -> PowerHubScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                targetExamName = targetExamName,
+                                targetExamDateIso = targetExamDateIso,
+                                onSaveTargetExam = { name, date ->
+                                    scope.launch {
+                                        prefsStore.setTargetExamCountdown(name, date)
+                                        snackbarHostState.showSnackbar("Exam countdown updated")
+                                    }
+                                },
+                                onOpenUpdateDialog = { showUpdateDialog = true },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                         }
                     } else when (currentTab) {
@@ -488,7 +517,10 @@ private fun ScholarDeskApp(
                             dueCardsCount = dueCardsCount,
                             isSignedIn = user != null,
                             onOpenSignIn = onRequestSignIn,
-                            onOpenToolOverlay = { activeOverlay = it }
+                            onOpenToolOverlay = { activeOverlay = it },
+                            targetExamName = targetExamName,
+                            targetExamDateIso = targetExamDateIso,
+                            onCheckUpdates = { showUpdateDialog = true }
                         )
 
                         MainTab.TUTOR -> TutorScreen(
@@ -610,6 +642,7 @@ private fun ScholarDeskApp(
             onCitationChange = { style -> scope.launch { prefsStore.setCitationStyle(style) } },
             onExportBackup = { backupSaveLauncher.launch("ScholarDesk_Backup.json") },
             onRestoreBackup = { backupRestoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+            onCheckUpdates = { showUpdateDialog = true },
             onDeleteAllLocalData = { toolsViewModel.deleteAllLocalData() },
             onSignIn = if (user == null) onRequestSignIn else null,
             onSignOut = if (user != null) {
@@ -620,6 +653,13 @@ private fun ScholarDeskApp(
                     )
                 }
             } else null
+        )
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(
+            onDismiss = { showUpdateDialog = false },
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
         )
     }
 }

@@ -21,7 +21,8 @@ enum class ActiveToolOverlay {
     CUTOFF_ESTIMATOR,
     AUDIO_REVISION,
     TYPING_TRAINER,
-    PAST_PAPERS
+    PAST_PAPERS,
+    POWER_HUB
 }
 
 val MISTAKE_ERROR_TAGS = listOf("Concept Gap", "Silly Mistake", "Guessed", "Time Pressure")
