@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -82,7 +83,8 @@ fun CurrentAffairsScreen(
     bookmarkedIds: Set<String> = emptySet(),
     onToggleBookmark: (String) -> Unit = {},
     hindiMode: Boolean = false,
-    onToggleHindi: () -> Unit = {}
+    onToggleHindi: () -> Unit = {},
+    onOpenReadingMode: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -169,6 +171,13 @@ fun CurrentAffairsScreen(
                         Text("Daily Affairs & One-Liners", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Daily • Weekly • Monthly PDF", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+                IconButton(onClick = onOpenReadingMode, modifier = Modifier.testTag("affairs_open_reading_mode")) {
+                    Icon(
+                        Icons.Rounded.MenuBook,
+                        contentDescription = "Open in Reading Mode",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
                 IconButton(onClick = onToggleHindi, modifier = Modifier.testTag("affairs_toggle_hindi")) {
                     Icon(

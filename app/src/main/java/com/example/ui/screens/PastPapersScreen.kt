@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrendingUp
@@ -74,7 +75,8 @@ import java.util.Locale
 fun PastPapersScreen(
     toolsVm: ToolsViewModel,
     onBack: () -> Unit,
-    isOnline: Boolean = true
+    isOnline: Boolean = true,
+    onOpenReadingMode: (Boolean, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val isRefreshing by toolsVm.isRefreshingSources.collectAsStateWithLifecycle()
@@ -146,6 +148,12 @@ fun PastPapersScreen(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh from multiple sources")
                         }
+                    }
+                    IconButton(
+                        onClick = { onOpenReadingMode(activeExpectedSet != null || selectedTab == 1, activePaper?.id) },
+                        modifier = Modifier.testTag("pyq_open_reading_mode")
+                    ) {
+                        Icon(Icons.Default.MenuBook, contentDescription = "Open in Reading Mode")
                     }
                     activePaper?.let { paper ->
                         IconButton(onClick = { showSolutions = !showSolutions }) {

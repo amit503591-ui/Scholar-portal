@@ -35,12 +35,14 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -72,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.DocumentExporter
 import com.example.core.rememberStudyAudioPlayer
+import com.example.data.BilingualTricksCatalog
+import com.example.data.ContentLanguage
 import com.example.data.ExamFactsCatalog
 import com.example.data.FACT_LEVELS
 import com.example.data.FACT_SUBJECTS
@@ -90,7 +94,8 @@ fun SubjectFactsScreen(
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
     bookmarkedIds: Set<String> = emptySet(),
-    onToggleBookmark: (String) -> Unit = {}
+    onToggleBookmark: (String) -> Unit = {},
+    onOpenReadingMode: (String?) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -108,6 +113,7 @@ fun SubjectFactsScreen(
     var selectedLevel by remember { mutableStateOf("All") }
     var selectedSubject by remember { mutableStateOf("All") }
     var selectedExamTag by remember { mutableStateOf("All") }
+    var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
     var expandedTopicId by remember { mutableStateOf<String?>(ExamFactsCatalog.allTopics.firstOrNull()?.id) }
     var quickQuizTopic by remember { mutableStateOf<ExamFactTopic?>(null) }
 
@@ -178,6 +184,29 @@ fun SubjectFactsScreen(
                     }
                 }
             }
+            // Language Mode Switcher (English / हिंदी / Both)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Translate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    ContentLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = contentLang == lang,
+                            onClick = { contentLang = lang },
+                            label = { Text(lang.label, fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("facts_lang_${lang.name.lowercase()}")
+                        )
+                    }
+                }
+            }
             // Header
             item {
                 Row(
@@ -197,6 +226,16 @@ fun SubjectFactsScreen(
                             text = "Subject-wise high-yield notes for National & State exams",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { onOpenReadingMode(expandedTopicId) },
+                        modifier = Modifier.testTag("facts_open_reading_mode")
+                    ) {
+                        Icon(
+                            Icons.Rounded.MenuBook,
+                            contentDescription = "Open in Reading Mode",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     FilterChip(
@@ -533,8 +572,10 @@ fun SubjectFactsScreen(
             } else {
                 items(filteredTopics, key = { it.id }) { topic ->
                     val speechKey = "fact_${topic.id}"
+                    val bMeta = remember(topic.id) { BilingualTricksCatalog.metaFor(topic) }
                     ExamFactTopicCard(
                         topic = topic,
+                        contentLang = contentLang,
                         expanded = expandedTopicId == topic.id,
                         isPlaying = isSpeaking && activeSpeechId == speechKey,
                         isBookmarked = bookmarkedIds.contains(topic.id),
@@ -544,17 +585,28 @@ fun SubjectFactsScreen(
                             expandedTopicId = if (expandedTopicId == topic.id) null else topic.id
                         },
                         onToggleAudio = {
-                            val spoken = "${topic.topic}. ${topic.facts.joinToString(" ")}"
+                            val spoken = "${topic.topic}. Short trick: ${bMeta.trickEn}. ${topic.facts.joinToString(" ")}"
                             audioPlayer.toggle(speechKey, spoken)
                         },
                         onSaveNotes = {
-                            toolsViewModel.saveFactsToNotes(topic.topic, topic.subject, topic.facts)
+                            toolsViewModel.saveFactsToNotes(topic.topic, topic.subject, listOf("Short Trick: ${bMeta.trickEn} | ट्रिक: ${bMeta.trickHi}") + topic.facts)
                         },
                         onSaveDeck = {
                             toolsViewModel.saveFactsToFlashcards(topic.topic, topic.subject, topic.facts)
                         },
                         onExportPdf = {
-                            val body = topic.facts.mapIndexed { idx, f -> "${idx + 1}. $f" }.joinToString("\n")
+                            val body = buildString {
+                                appendLine("SHORT TRICK: ${bMeta.trickEn}")
+                                appendLine("शॉर्ट ट्रिक: ${bMeta.trickHi}")
+                                appendLine()
+                                topic.facts.forEachIndexed { idx, f ->
+                                    appendLine("FACT ${idx + 1}: $f")
+                                    if (contentLang != ContentLanguage.ENGLISH) {
+                                        appendLine("हिंदी: ${BilingualTricksCatalog.factToHindiLine(topic, idx, f)}")
+                                    }
+                                    appendLine()
+                                }
+                            }
                             DocumentExporter.exportPdfAndShare(
                                 context,
                                 topic.topic,
@@ -563,7 +615,8 @@ fun SubjectFactsScreen(
                             ).onFailure { onShowMessage("Could not export PDF.") }
                         },
                         onExportDocx = {
-                            val body = topic.facts.mapIndexed { idx, f -> "${idx + 1}. $f" }.joinToString("\n")
+                            val body = "SHORT TRICK: ${bMeta.trickEn}\nशॉर्ट ट्रिक: ${bMeta.trickHi}\n\n" +
+                                topic.facts.mapIndexed { idx, f -> "FACT ${idx + 1}: $f" }.joinToString("\n")
                             DocumentExporter.exportDocxAndShare(
                                 context,
                                 topic.topic,
@@ -634,6 +687,7 @@ fun SubjectFactsScreen(
 @Composable
 private fun ExamFactTopicCard(
     topic: ExamFactTopic,
+    contentLang: ContentLanguage = ContentLanguage.BOTH,
     expanded: Boolean,
     isPlaying: Boolean,
     isBookmarked: Boolean = false,
@@ -646,6 +700,7 @@ private fun ExamFactTopicCard(
     onExportPdf: () -> Unit,
     onExportDocx: () -> Unit
 ) {
+    val meta = remember(topic.id) { BilingualTricksCatalog.metaFor(topic) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(20.dp),
@@ -688,12 +743,20 @@ private fun ExamFactTopicCard(
                         }
                     }
                     Text(
-                        text = topic.topic,
+                        text = if (contentLang == ContentLanguage.HINDI) meta.hindiTitle else topic.topic,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    if (contentLang == ContentLanguage.BOTH) {
+                        Text(
+                            text = meta.hindiTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
-                        text = "${topic.facts.size} important facts • ${topic.examTags.joinToString(", ")}",
+                        text = "${topic.facts.size} facts + Short Trick • ${topic.examTags.joinToString(", ")}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -709,22 +772,109 @@ private fun ExamFactTopicCard(
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    topic.facts.forEachIndexed { idx, fact ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
+
+                    // Highlighted Short Trick / शॉर्ट ट्रिक Banner
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = "${idx + 1}.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = fact,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Lightbulb,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (contentLang == ContentLanguage.HINDI) "शॉर्ट ट्रिक (याद रखने का तरीका)" else "Short Trick / शॉर्ट ट्रिक",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            if (contentLang != ContentLanguage.HINDI) {
+                                Text(
+                                    text = meta.trickEn,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            if (contentLang != ContentLanguage.ENGLISH) {
+                                Text(
+                                    text = meta.trickHi,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    // Individual Scannable Fact Cards
+                    topic.facts.forEachIndexed { idx, fact ->
+                        val parts = fact.split(":", limit = 2)
+                        val hasLead = parts.size == 2 && parts[0].length <= 42
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (contentLang == ContentLanguage.HINDI) "तथ्य ${idx + 1}" else "FACT ${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (contentLang != ContentLanguage.HINDI) {
+                                    if (hasLead) {
+                                        Text(
+                                            text = parts[0].trim(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = parts[1].trim(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    } else {
+                                        Text(
+                                            text = fact,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                if (contentLang != ContentLanguage.ENGLISH) {
+                                    val hiLine = remember(topic.id, idx, fact) {
+                                        BilingualTricksCatalog.factToHindiLine(topic, idx, fact)
+                                    }
+                                    Text(
+                                        text = if (contentLang == ContentLanguage.BOTH) "हिंदी: $hiLine" else hiLine,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (contentLang == ContentLanguage.BOTH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                     FlowRow(

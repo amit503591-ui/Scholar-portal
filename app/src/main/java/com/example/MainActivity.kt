@@ -97,6 +97,9 @@ import com.example.ui.screens.SubjectFactsScreen
 import com.example.ui.screens.SyllabusTrackerScreen
 import com.example.ui.screens.TutorScreen
 import com.example.ui.screens.TypingTrainerScreen
+import com.example.data.ReadingSource
+import com.example.ui.screens.NtpcGradHubScreen
+import com.example.ui.screens.ReadingModeScreen
 import com.example.ui.screens.VoiceCoachScreen
 import com.example.ui.screens.signOutScholar
 import com.example.ui.theme.ScholarDeskTheme
@@ -249,6 +252,8 @@ private fun ScholarDeskApp(
     val quizAttempts by prepViewModel.quizAttempts.collectAsStateWithLifecycle()
     val recentEssays by essayViewModel.essays.collectAsStateWithLifecycle()
     val toolsSnackbar by toolsViewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val liveTopics by toolsViewModel.liveTopics.collectAsStateWithLifecycle()
+    val livePapers by toolsViewModel.livePapers.collectAsStateWithLifecycle()
 
     val streakDays = remember(studyActivity) { computeStreakDays(studyActivity.map { it.dateKey }) }
     val dueCardsCount = remember(allCards) {
@@ -260,8 +265,18 @@ private fun ScholarDeskApp(
     var prepSubTab by remember { mutableStateOf(PrepSubTab.FLASHCARDS) }
     var careerSubTab by remember { mutableStateOf(CareerSubTab.GOVT_JOBS) }
     var activeOverlay by remember { mutableStateOf<ActiveToolOverlay?>(null) }
+    var readingSource by remember { mutableStateOf(ReadingSource.ALL_NOTES) }
+    var readingChapterId by remember { mutableStateOf<String?>(null) }
+    var readingReturnOverlay by remember { mutableStateOf<ActiveToolOverlay?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+
+    val openReadingMode: (ReadingSource, String?, ActiveToolOverlay?) -> Unit = { src, chId, returnTo ->
+        readingSource = src
+        readingChapterId = chId
+        readingReturnOverlay = returnTo
+        activeOverlay = ActiveToolOverlay.READING_MODE
+    }
 
     val resolvedName = studentName.ifBlank {
         user?.displayName?.substringBefore(" ").orEmpty()
@@ -355,7 +370,8 @@ private fun ScholarDeskApp(
                                 bookmarkedIds = bookmarkedIds,
                                 onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
                                 hindiMode = hindiMode,
-                                onToggleHindi = { scope.launch { prefsStore.setHindiMode(!hindiMode) } }
+                                onToggleHindi = { scope.launch { prefsStore.setHindiMode(!hindiMode) } },
+                                onOpenReadingMode = { openReadingMode(ReadingSource.CURRENT_AFFAIRS, null, ActiveToolOverlay.CURRENT_AFFAIRS) }
                             )
                             ActiveToolOverlay.SYLLABUS -> SyllabusTrackerScreen(
                                 viewModel = toolsViewModel,
@@ -414,7 +430,8 @@ private fun ScholarDeskApp(
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                 bookmarkedIds = bookmarkedIds,
-                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } }
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onOpenReadingMode = { topicId -> openReadingMode(ReadingSource.ALL_NOTES, topicId, ActiveToolOverlay.SUBJECT_FACTS) }
                             )
                             ActiveToolOverlay.OMR_SIMULATOR -> OmrSimulatorScreen(
                                 toolsVm = toolsViewModel,
@@ -456,7 +473,14 @@ private fun ScholarDeskApp(
                             ActiveToolOverlay.PAST_PAPERS -> PastPapersScreen(
                                 toolsVm = toolsViewModel,
                                 onBack = { activeOverlay = null },
-                                isOnline = isOnline
+                                isOnline = isOnline,
+                                onOpenReadingMode = { isExpected, id ->
+                                    openReadingMode(
+                                        if (isExpected) ReadingSource.EXPECTED else ReadingSource.PAST_PAPERS,
+                                        id,
+                                        ActiveToolOverlay.PAST_PAPERS
+                                    )
+                                }
                             )
                             ActiveToolOverlay.POWER_HUB -> PowerHubScreen(
                                 bookmarkedIds = bookmarkedIds,
@@ -472,6 +496,27 @@ private fun ScholarDeskApp(
                                 onOpenUpdateDialog = { showUpdateDialog = true },
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.NTPC_GRAD_HUB -> NtpcGradHubScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onOpenReadingMode = { packId ->
+                                    openReadingMode(ReadingSource.NTPC_PDF, packId, ActiveToolOverlay.NTPC_GRAD_HUB)
+                                },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.READING_MODE -> ReadingModeScreen(
+                                initialSource = readingSource,
+                                initialChapterId = readingChapterId,
+                                liveTopics = liveTopics,
+                                livePapers = livePapers,
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onBack = {
+                                    activeOverlay = readingReturnOverlay
+                                    readingReturnOverlay = null
+                                }
                             )
                         }
                     } else when (currentTab) {

@@ -472,6 +472,33 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         QuickToolCard(
+                            icon = Icons.Rounded.FactCheck,
+                            title = "RRB NTPC Grad PDF",
+                            subtitle = "27 topics • 405 ex",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.NTPC_GRAD_HUB) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_ntpc_grad_pdf_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.MenuBook,
+                            title = "Reading Mode",
+                            subtitle = "All data & eye comfort",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.READING_MODE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_reading_mode_card")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
                             icon = Icons.Rounded.AutoAwesome,
                             title = "AI Tutor",
                             subtitle = "Explain & Socratic",

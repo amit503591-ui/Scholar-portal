@@ -22,7 +22,9 @@ enum class ActiveToolOverlay {
     AUDIO_REVISION,
     TYPING_TRAINER,
     PAST_PAPERS,
-    POWER_HUB
+    POWER_HUB,
+    NTPC_GRAD_HUB,
+    READING_MODE
 }
 
 val MISTAKE_ERROR_TAGS = listOf("Concept Gap", "Silly Mistake", "Guessed", "Time Pressure")
