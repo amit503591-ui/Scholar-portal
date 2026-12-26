@@ -6,9 +6,9 @@ import com.example.R
 import com.example.data.model.CareerRecommendationResult
 import com.example.data.model.GovtJobInfo
 import com.example.data.model.PaperComparisonResult
-import com.google.firebase.Firebase
+import com.example.core.safeFirebaseAuth
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -65,27 +65,38 @@ data class CloudPaperAnalysis(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-class CloudSyncRepository(private val db: FirebaseFirestore) {
+class CloudSyncRepository(private val db: FirebaseFirestore?) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        runCatching {
+            val appContext = context.applicationContext
+            if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+                FirebaseFirestore.getInstance(
+                    appContext.getString(R.string.firestore_database_id)
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
     )
 
-    private val auth = Firebase.auth
+    private val auth get() = safeFirebaseAuth()
+
+    private fun requireDb(): FirebaseFirestore =
+        db ?: throw IllegalStateException("Cloud sync is unavailable in this build (google-services.json not configured).")
 
     private fun requireUserId(): String =
-        auth.currentUser?.uid
+        auth?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
 
     suspend fun upsertUserProfile(
         displayName: String,
         qualifications: List<String>
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("users").document(uid)
+            val ref = firestore.collection("users").document(uid)
             docPath = ref.path
             val snapshot = ref.get().await()
             val safeName = displayName.trim().take(80)
@@ -119,14 +130,15 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeBookmarkedJobIds(): Flow<Set<String>> = flow {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank()) {
+        val firestore = db
+        val uid = auth?.currentUser?.uid
+        if (firestore == null || uid.isNullOrBlank()) {
             emit(emptySet())
             return@flow
         }
         val path = "users/$uid/bookmarkedJobs"
         emitAll(
-            db.collection("users").document(uid).collection("bookmarkedJobs")
+            firestore.collection("users").document(uid).collection("bookmarkedJobs")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -139,7 +151,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -148,10 +160,11 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun setJobBookmarked(job: GovtJobInfo, bookmarked: Boolean): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/bookmarkedJobs/${job.id}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bookmarkedJobs/${job.id}"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("users").document(uid)
+            val ref = firestore.collection("users").document(uid)
                 .collection("bookmarkedJobs").document(job.id)
             docPath = ref.path
             if (bookmarked) {
@@ -182,10 +195,11 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         focusGoal: String,
         result: CareerRecommendationResult
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/careerPlans"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/careerPlans"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("users").document(uid).collection("careerPlans").document()
+            val ref = firestore.collection("users").document(uid).collection("careerPlans").document()
             docPath = ref.path
             val topPathTitles = (result.bestFitPaths + result.govtExamMatches + result.higherEducationOptions)
                 .map { it.title }
@@ -217,10 +231,11 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         sourceNames: List<String>,
         result: PaperComparisonResult
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/paperAnalyses"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/paperAnalyses"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("users").document(uid).collection("paperAnalyses").document()
+            val ref = firestore.collection("users").document(uid).collection("paperAnalyses").document()
             docPath = ref.path
             ref.set(
                 mapOf(
@@ -245,14 +260,15 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
 
     // --- Collaborative Study Groups & Shared Decks ---
     fun observeMyStudyGroups(): Flow<List<CloudStudyGroup>> = flow {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank()) {
+        val firestore = db
+        val uid = auth?.currentUser?.uid
+        if (firestore == null || uid.isNullOrBlank()) {
             emit(emptyList())
             return@flow
         }
         val path = "studyGroups"
         emitAll(
-            db.collection(path)
+            firestore.collection(path)
                 .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snapshot ->
@@ -266,7 +282,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -278,9 +294,10 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         val code = joinCode.trim().uppercase().replace(Regex("[^A-Z0-9_-]"), "").take(16)
         val docPath = "studyGroups/$code"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
             if (code.length < 4) throw IllegalArgumentException("Join code must be at least 4 characters.")
-            val ref = db.collection("studyGroups").document(code)
+            val ref = firestore.collection("studyGroups").document(code)
             val existing = ref.get().await()
             if (existing.exists()) throw IllegalStateException("Join code '$code' is already taken. Try another code.")
             val cleanName = name.trim().take(80)
@@ -315,8 +332,9 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
         val code = rawCode.trim().uppercase().replace(Regex("[^A-Z0-9_-]"), "").take(16)
         val docPath = "studyGroups/$code"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("studyGroups").document(code)
+            val ref = firestore.collection("studyGroups").document(code)
             val snapshot = ref.get().await()
             if (!snapshot.exists()) throw IllegalStateException("No study group found with code '$code'.")
             val currentMembers = (snapshot.get("memberIds") as? List<*>)
@@ -343,8 +361,9 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     suspend fun leaveStudyGroup(groupId: String): Result<Unit> {
         val docPath = "studyGroups/$groupId"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("studyGroups").document(groupId)
+            val ref = firestore.collection("studyGroups").document(groupId)
             val snap = ref.get().await()
             val ownerId = snap.getString("ownerId")
             val members = (snap.get("memberIds") as? List<*>)
@@ -367,14 +386,15 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeSharedDecks(groupId: String): Flow<List<CloudSharedDeck>> = flow {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank() || groupId.isBlank()) {
+        val firestore = db
+        val uid = auth?.currentUser?.uid
+        if (firestore == null || uid.isNullOrBlank() || groupId.isBlank()) {
             emit(emptyList())
             return@flow
         }
         val path = "studyGroups/$groupId/sharedDecks"
         emitAll(
-            db.collection("studyGroups").document(groupId).collection("sharedDecks")
+            firestore.collection("studyGroups").document(groupId).collection("sharedDecks")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -387,7 +407,7 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -403,11 +423,12 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         val docPath = "studyGroups/$groupId/sharedDecks"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val authorName = (auth.currentUser?.displayName ?: auth.currentUser?.email ?: "Scholar").take(80)
+            val authorName = (auth?.currentUser?.displayName ?: auth?.currentUser?.email ?: "Scholar").take(80)
             val safeCards = cards.take(40)
             if (safeCards.isEmpty()) throw IllegalStateException("Cannot share an empty deck.")
-            db.collection("studyGroups").document(groupId).collection("sharedDecks").document()
+            firestore.collection("studyGroups").document(groupId).collection("sharedDecks").document()
                 .set(
                     mapOf(
                         "authorId" to uid,
@@ -431,8 +452,9 @@ class CloudSyncRepository(private val db: FirebaseFirestore) {
     suspend fun deleteSharedDeck(groupId: String, deckId: String): Result<Unit> {
         val docPath = "studyGroups/$groupId/sharedDecks/$deckId"
         return try {
+            val firestore = requireDb()
             requireUserId()
-            db.collection("studyGroups").document(groupId).collection("sharedDecks").document(deckId)
+            firestore.collection("studyGroups").document(groupId).collection("sharedDecks").document(deckId)
                 .delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

@@ -21,8 +21,7 @@ import com.example.data.model.PaperComparisonResult
 import com.example.data.model.RecommendedPathItem
 import com.example.data.model.SourceKind
 import com.example.data.model.UploadedSource
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.core.safeFirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -179,7 +178,7 @@ class CareerViewModel(
         val nowBookmarked = job.id !in bookmarkedJobIds.value
         viewModelScope.launch {
             repository.setJobBookmarked(job.id, nowBookmarked)
-            if (Firebase.auth.currentUser == null) {
+            if (safeFirebaseAuth()?.currentUser == null) {
                 _snackbarMessage.value = if (nowBookmarked) {
                     "Saved ${job.organization} role offline"
                 } else {
@@ -231,7 +230,7 @@ class CareerViewModel(
                 _activeCareerResult.value = result
                 _careerAiState.value = CareerAiState.Idle
 
-                val currentUser = Firebase.auth.currentUser
+                val currentUser = safeFirebaseAuth()?.currentUser
                 if (currentUser != null) {
                     val displayName = currentUser.displayName.orEmpty()
                     cloudRepo.upsertUserProfile(displayName, quals)
@@ -398,7 +397,7 @@ class CareerViewModel(
                 _activePaperResult.value = result
                 _paperAiState.value = CareerAiState.Idle
 
-                if (Firebase.auth.currentUser != null) {
+                if (safeFirebaseAuth()?.currentUser != null) {
                     val cloudRes = cloudRepo.savePaperAnalysisSummary(title, sourceNames, result)
                     _snackbarMessage.value = if (cloudRes.isSuccess) {
                         "Analysis saved & synced to cloud"

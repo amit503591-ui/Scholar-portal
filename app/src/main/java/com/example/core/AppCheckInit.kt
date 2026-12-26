@@ -4,10 +4,18 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+
+fun safeFirebaseAuth(): FirebaseAuth? = runCatching {
+    FirebaseApp.getInstance()
+    Firebase.auth
+}.getOrNull()
 
 private const val TAG = "AppCheckInit"
 

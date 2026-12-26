@@ -1,11 +1,10 @@
 package com.example
 
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -39,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -57,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.NetworkMonitor
 import com.example.core.PreferencesStore
 import com.example.core.configureAppCheck
+import com.example.core.safeFirebaseAuth
 import com.example.data.ai.GeminiStudyService
 import com.example.data.cloud.CloudSyncRepository
 import com.example.data.local.ScholarDatabase
@@ -101,10 +103,8 @@ import com.example.ui.viewmodel.EssayViewModel
 import com.example.ui.viewmodel.ExamPrepViewModel
 import com.example.ui.viewmodel.ToolsViewModel
 import com.example.ui.viewmodel.TutorViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -128,29 +128,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             val darkModeOverride by prefsStore.darkModeFlow.collectAsStateWithLifecycle(initialValue = false)
             val useDark = darkModeOverride ?: androidx.compose.foundation.isSystemInDarkTheme()
+            val view = LocalView.current
 
-            LaunchedEffect(useDark) {
-                if (useDark) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-                    )
-                } else {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                    )
-                }
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !useDark
+                controller.isAppearanceLightNavigationBars = !useDark
             }
 
-            var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
-            DisposableEffect(Unit) {
-                val listener = FirebaseAuth.AuthStateListener { auth ->
-                    currentUser = auth.currentUser
+            val firebaseAuth = remember { safeFirebaseAuth() }
+            var currentUser by remember(firebaseAuth) { mutableStateOf<FirebaseUser?>(firebaseAuth?.currentUser) }
+            DisposableEffect(firebaseAuth) {
+                val auth = firebaseAuth ?: return@DisposableEffect onDispose {}
+                val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                    currentUser = updatedAuth.currentUser
                 }
-                Firebase.auth.addAuthStateListener(listener)
+                auth.addAuthStateListener(listener)
                 onDispose {
-                    Firebase.auth.removeAuthStateListener(listener)
+                    auth.removeAuthStateListener(listener)
                 }
             }
 
@@ -159,7 +154,7 @@ class MainActivity : ComponentActivity() {
                 if (showSignInOverlay && currentUser == null) {
                     AuthScreen(
                         onAuthSuccess = {
-                            currentUser = Firebase.auth.currentUser
+                            currentUser = firebaseAuth?.currentUser
                             showSignInOverlay = false
                         },
                         onContinueAsGuest = {
