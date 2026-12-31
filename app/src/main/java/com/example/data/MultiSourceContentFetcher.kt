@@ -52,7 +52,7 @@ object ContentDeduplicator {
     fun normalize(text: String): String = text
         .lowercase(Locale.US)
         .replace(Regex("<[^>]+>"), " ")
-        .replace(Regex("[^a-z0-9\\s]"), " ")
+        .replace(Regex("[^a-z0-9\\u0900-\\u097F\\s]"), " ")
         .split(Regex("\\s+"))
         .filter { it.length > 1 && it !in STOP_WORDS }
         .joinToString(" ")
@@ -394,10 +394,103 @@ object MultiSourceContentFetcher {
             statuses.add(SourceFetchStatus("The Hindu RSS", false, 0, 0, 0, err.localizedMessage ?: "Offline"))
         }
 
+        // Source 6: Hindi Wikipedia Random Summary (genuine Devanagari study notes)
+        runCatching {
+            val items = mutableListOf<ExamFactTopic>()
+            repeat(2) { idx ->
+                val raw = fetchString("https://hi.wikipedia.org/api/rest_v1/page/random/summary")
+                val obj = JSONObject(raw)
+                val title = obj.optString("title").trim()
+                val extract = obj.optString("extract").trim()
+                if (title.isNotBlank() && extract.length >= 25) {
+                    items.add(
+                        ExamFactTopic(
+                            id = "wiki_hi_${System.currentTimeMillis()}_$idx",
+                            subject = "Static GK",
+                            topic = "$title (हिंदी)",
+                            level = "Both",
+                            examTags = listOf("Hindi Wikipedia", "Bilingual", "CET"),
+                            facts = listOf(extract.take(360))
+                        )
+                    )
+                }
+            }
+            items
+        }.onSuccess { fetched ->
+            val (uniq, dup) = ContentDeduplicator.deduplicateTopics(fetched, existingTopics + collectedTopics)
+            collectedTopics.addAll(uniq)
+            totalDupes += dup
+            statuses.add(SourceFetchStatus("Wikipedia (हिंदी)", true, fetched.size, uniq.size, dup))
+        }.onFailure { err ->
+            statuses.add(SourceFetchStatus("Wikipedia (हिंदी)", false, 0, 0, 0, err.localizedMessage ?: "Offline"))
+        }
+
+        // Source 7: The Trivia API v2 (verified GK/Science/History/Geo MCQs, cross-deduplicated vs OpenTDB)
+        runCatching {
+            val raw = fetchString("https://the-trivia-api.com/v2/questions?limit=8&categories=history,geography,science,general_knowledge")
+            val arr = org.json.JSONArray(raw)
+            val parsed = mutableListOf<PastPaperQuestion>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val qText = obj.optJSONObject("question")?.optString("text").orEmpty().trim()
+                val correct = obj.optString("correctAnswer").trim()
+                val wrongArr = obj.optJSONArray("incorrectAnswers") ?: continue
+                val options = mutableListOf(correct)
+                for (j in 0 until wrongArr.length()) options.add(wrongArr.optString(j).trim())
+                if (options.size != 4 || qText.isBlank() || correct.isBlank()) continue
+                options.shuffle()
+                val correctIdx = options.indexOf(correct).coerceAtLeast(0)
+                val cat = obj.optString("category", "General Knowledge").replace("_", " ")
+                parsed.add(
+                    PastPaperQuestion(
+                        number = i + 1,
+                        question = qText,
+                        options = options,
+                        correctIndex = correctIdx,
+                        explanation = "Verified answer from The Trivia API ($cat): $correct."
+                    )
+                )
+            }
+            parsed
+        }.onSuccess { fetched ->
+            val (uniq, dup) = ContentDeduplicator.deduplicateQuestions(fetched, existingAllQs + collectedQuestions)
+            collectedQuestions.addAll(uniq)
+            totalDupes += dup
+            statuses.add(SourceFetchStatus("The Trivia API v2", true, fetched.size, uniq.size, dup))
+        }.onFailure { err ->
+            statuses.add(SourceFetchStatus("The Trivia API v2", false, 0, 0, 0, err.localizedMessage ?: "Offline"))
+        }
+
+        // Source 8: BBC Hindi RSS (bilingual Current Affairs)
+        runCatching {
+            val xml = fetchString("https://feeds.bbci.co.uk/hindi/rss.xml")
+            parseRssItems(xml, "BBC हिंदी", 6)
+        }.onSuccess { fetched ->
+            val (uniq, dup) = ContentDeduplicator.deduplicateAffairs(fetched, existingAffairs + collectedAffairs)
+            collectedAffairs.addAll(uniq)
+            totalDupes += dup
+            statuses.add(SourceFetchStatus("BBC हिंदी RSS", true, fetched.size, uniq.size, dup))
+        }.onFailure { err ->
+            statuses.add(SourceFetchStatus("BBC हिंदी RSS", false, 0, 0, 0, err.localizedMessage ?: "Offline"))
+        }
+
+        // Source 9: Indian Express India RSS (cross-checked against BBC & The Hindu)
+        runCatching {
+            val xml = fetchString("https://indianexpress.com/section/india/feed/")
+            parseRssItems(xml, "Indian Express", 6)
+        }.onSuccess { fetched ->
+            val (uniq, dup) = ContentDeduplicator.deduplicateAffairs(fetched, existingAffairs + collectedAffairs)
+            collectedAffairs.addAll(uniq)
+            totalDupes += dup
+            statuses.add(SourceFetchStatus("Indian Express RSS", true, fetched.size, uniq.size, dup))
+        }.onFailure { err ->
+            statuses.add(SourceFetchStatus("Indian Express RSS", false, 0, 0, 0, err.localizedMessage ?: "Offline"))
+        }
+
         val triviaPaper = if (collectedQuestions.isNotEmpty()) {
             PastQuestionPaper(
-                id = "live_opentdb_${System.currentTimeMillis()}",
-                examName = "Live Multi-Source Practice Set (OpenTDB)",
+                id = "live_multisource_${System.currentTimeMillis()}",
+                examName = "Live Multi-Source Practice Set (OpenTDB + Trivia API)",
                 year = "Refreshed",
                 scope = "National",
                 subject = "GK, History, Science & Geo",

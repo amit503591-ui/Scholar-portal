@@ -100,6 +100,7 @@ import com.example.ui.screens.TypingTrainerScreen
 import com.example.data.ReadingSource
 import com.example.ui.screens.NtpcGradHubScreen
 import com.example.ui.screens.ReadingModeScreen
+import com.example.ui.screens.RssbCet12HubScreen
 import com.example.ui.screens.VoiceCoachScreen
 import com.example.ui.screens.signOutScholar
 import com.example.ui.theme.ScholarDeskTheme
@@ -517,6 +518,20 @@ private fun ScholarDeskApp(
                                     activeOverlay = readingReturnOverlay
                                     readingReturnOverlay = null
                                 }
+                            )
+                            ActiveToolOverlay.RSSB_CET12_HUB -> RssbCet12HubScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onOpenReadingMode = { isGrad, clusterId ->
+                                    openReadingMode(
+                                        if (isGrad) ReadingSource.CET_GRAD_PDF else ReadingSource.CET12_PDF,
+                                        clusterId,
+                                        ActiveToolOverlay.RSSB_CET12_HUB
+                                    )
+                                },
+                                onOpenOmrScanner = { activeOverlay = ActiveToolOverlay.OMR_EVALUATOR },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                         }
                     } else when (currentTab) {

@@ -24,7 +24,8 @@ enum class ActiveToolOverlay {
     PAST_PAPERS,
     POWER_HUB,
     NTPC_GRAD_HUB,
-    READING_MODE
+    READING_MODE,
+    RSSB_CET12_HUB
 }
 
 val MISTAKE_ERROR_TAGS = listOf("Concept Gap", "Silly Mistake", "Guessed", "Time Pressure")

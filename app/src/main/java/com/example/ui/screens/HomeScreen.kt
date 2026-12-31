@@ -485,7 +485,7 @@ fun HomeScreen(
                         QuickToolCard(
                             icon = Icons.Rounded.MenuBook,
                             title = "Reading Mode",
-                            subtitle = "All data & eye comfort",
+                            subtitle = "Voice • 510K+ syllabus",
                             tint = MaterialTheme.colorScheme.secondary,
                             container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
                             onClick = { onOpenToolOverlay(ActiveToolOverlay.READING_MODE) },
@@ -493,6 +493,55 @@ fun HomeScreen(
                                 .weight(1f)
                                 .testTag("quick_reading_mode_card")
                         )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.RSSB_CET12_HUB) }
+                            .testTag("quick_rssb_cet12_pdf_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.LibraryBooks,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "ScholarDesk CET & PGDCA Hub (525K+)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    "13 RSSB • 150Q Mock • Books • PDF/DOC/TXT • Lab",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

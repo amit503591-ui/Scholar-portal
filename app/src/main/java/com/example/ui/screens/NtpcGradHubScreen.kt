@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -63,7 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.DocumentExporter
+import com.example.core.rememberStudyAudioPlayer
 import com.example.data.ContentLanguage
 import com.example.data.NtpcGradPdfCatalog
 import com.example.data.NtpcPdfTopicPack
@@ -79,6 +83,9 @@ fun NtpcGradHubScreen(
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
+    val audioPlayer = rememberStudyAudioPlayer()
+    val isSpeaking by audioPlayer.isSpeaking.collectAsStateWithLifecycle()
+    val activeSpeechKey by audioPlayer.activeKey.collectAsStateWithLifecycle()
 
     val allPacks = remember { NtpcGradPdfCatalog.allPacks }
     val sections = remember { listOf("All (27)", "Reasoning (9)", "Maths (9)", "GA (9)") }
@@ -356,15 +363,30 @@ fun NtpcGradHubScreen(
                 items(filteredPacks, key = { it.id }) { pack ->
                     val isExpanded = expandedPackId == pack.id
                     val isBookmarked = pack.id in bookmarkedIds
+                    val isPlayingPack = isSpeaking && activeSpeechKey == pack.id
                     NtpcTopicPackCard(
                         pack = pack,
                         contentLang = contentLang,
                         expanded = isExpanded,
                         bookmarked = isBookmarked,
+                        isPlaying = isPlayingPack,
                         onToggleExpand = { expandedPackId = if (isExpanded) null else pack.id },
                         onToggleBookmark = { onToggleBookmark(pack.id) },
                         onExportPdf = { exportPackPdf(pack) },
-                        onRead = { onOpenReadingMode(pack.id) }
+                        onRead = { onOpenReadingMode(pack.id) },
+                        onToggleVoice = {
+                            val spoken = buildString {
+                                append(if (contentLang == ContentLanguage.HINDI) pack.hindiTitle else pack.title)
+                                append(". ")
+                                append(if (contentLang == ContentLanguage.HINDI) pack.masterTrickHi else pack.masterTrickEn)
+                                append(". ")
+                                pack.keyFacts.forEach { append("$it. ") }
+                                pack.examples.take(10).forEach { ex ->
+                                    append("Example ${ex.num}: ${ex.question}. Solution: ${ex.solution}. Trick: ${ex.shortTrick}. ")
+                                }
+                            }
+                            audioPlayer.toggle(pack.id, spoken)
+                        }
                     )
                 }
 
@@ -381,10 +403,12 @@ private fun NtpcTopicPackCard(
     contentLang: ContentLanguage,
     expanded: Boolean,
     bookmarked: Boolean,
+    isPlaying: Boolean,
     onToggleExpand: () -> Unit,
     onToggleBookmark: () -> Unit,
     onExportPdf: () -> Unit,
-    onRead: () -> Unit
+    onRead: () -> Unit,
+    onToggleVoice: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -552,6 +576,18 @@ private fun NtpcTopicPackCard(
                     Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Read")
+                }
+                OutlinedButton(
+                    onClick = onToggleVoice,
+                    modifier = Modifier.testTag("ntpc_voice_${pack.id}")
+                ) {
+                    Icon(
+                        if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isPlaying) "Stop" else "Voice")
                 }
                 OutlinedButton(
                     onClick = onExportPdf,

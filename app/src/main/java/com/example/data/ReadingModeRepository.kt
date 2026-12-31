@@ -5,9 +5,12 @@ import com.example.data.model.ExamFactTopic
 enum class ReadingSource(val label: String, val shortLabel: String) {
     ALL_NOTES("All Study Notes", "Notes"),
     NTPC_PDF("NTPC Grad PDF (405 Ex)", "NTPC PDF"),
+    CET12_PDF("CET 10+2 PDF (96 Q&As)", "CET 10+2"),
+    CET_GRAD_PDF("CET Grad PDF (80 Q&As)", "CET Grad"),
     CURRENT_AFFAIRS("Current Affairs One-Liners", "CA Q&A"),
     PAST_PAPERS("Old Question Papers", "Papers"),
     EXPECTED("Expected Next Paper", "Expected"),
+    REF_BANK_100K("510K+ Study Bank", "510K+"),
     SAVED("Bookmarked Items", "Saved")
 }
 
@@ -30,7 +33,8 @@ data class ReadingChapter(
     val trickEn: String = "",
     val trickHi: String = "",
     val blocks: List<ReadingBlock>,
-    val bookmarkId: String = id
+    val bookmarkId: String = id,
+    val refDomain: RefFactDomain? = null
 )
 
 object ReadingModeRepository {
@@ -44,19 +48,118 @@ object ReadingModeRepository {
         return when (source) {
             ReadingSource.ALL_NOTES -> notesChapters(liveTopics)
             ReadingSource.NTPC_PDF -> ntpcPdfChapters()
+            ReadingSource.CET12_PDF -> cet12PdfChapters()
+            ReadingSource.CET_GRAD_PDF -> cetGradPdfChapters()
             ReadingSource.CURRENT_AFFAIRS -> currentAffairsChapters()
             ReadingSource.PAST_PAPERS -> pastPaperChapters(livePapers)
             ReadingSource.EXPECTED -> expectedChapters()
+            ReadingSource.REF_BANK_100K -> refBankChapters()
             ReadingSource.SAVED -> {
                 val all = ntpcPdfChapters() +
+                    cet12PdfChapters() +
+                    cetGradPdfChapters() +
                     notesChapters(liveTopics) +
                     currentAffairsChapters() +
                     pastPaperChapters(livePapers) +
-                    expectedChapters()
+                    expectedChapters() +
+                    refBankChapters()
                 all.filter { it.bookmarkId in bookmarkedIds || it.id in bookmarkedIds }
                     .distinctBy { it.id }
             }
         }
+    }
+
+    private fun cet12PdfChapters(): List<ReadingChapter> = buildCetChapters(
+        source = ReadingSource.CET12_PDF,
+        overviewId = "cet12_overview",
+        badge = "8-Booklet Blueprint • 150 Qs",
+        titleEn = "RSMSSB CET 10+2 Pattern, Weightage & 5th Option (E) Rule",
+        titleHi = "RSMSSB CET सीनियर सेकेंडरी परीक्षा पैटर्न व नियम",
+        subtitle = "150 Qs / 300 Marks / 3 Hrs • Older: 131A–D (4-opt) • Newer: A11/A15/A17/B23 (5-opt, E=Not Attempted)",
+        weightageRows = RssbCet12PdfCatalog.weightageRows,
+        clusters = RssbCet12PdfCatalog.clusters
+    )
+
+    private fun cetGradPdfChapters(): List<ReadingChapter> = buildCetChapters(
+        source = ReadingSource.CET_GRAD_PDF,
+        overviewId = "cetgrad_overview",
+        badge = "Graduation PDF Blueprint • 150 Qs",
+        titleEn = "RSMSSB CET Graduation Level Pattern, Weightage & 5th Option (E) Rule",
+        titleHi = "RSMSSB CET स्नातक स्तर परीक्षा पैटर्न व नियम",
+        subtitle = "150 Qs / 300 Marks / 3 Hrs • 9 Sections • Match List, Statement I & II, Census & Economic Review",
+        weightageRows = RssbCetGradPdfCatalog.weightageRows,
+        clusters = RssbCetGradPdfCatalog.clusters
+    )
+
+    private fun buildCetChapters(
+        source: ReadingSource,
+        overviewId: String,
+        badge: String,
+        titleEn: String,
+        titleHi: String,
+        subtitle: String,
+        weightageRows: List<Cet12WeightageRow>,
+        clusters: List<Cet12ClusterPack>
+    ): List<ReadingChapter> {
+        val letters = listOf("A", "B", "C", "D")
+        val overview = ReadingChapter(
+            id = overviewId,
+            source = source,
+            badge = badge,
+            titleEn = titleEn,
+            titleHi = titleHi,
+            subtitle = subtitle,
+            trickEn = RssbCet12PdfCatalog.keyTakeaways.first(),
+            trickHi = "नियम: किसी भी प्रश्न के सभी 5 गोले खाली छोड़ने पर 1/3 अंक कटेगा; 10% से अधिक खाली होने पर अयोग्य घोषित।",
+            blocks = weightageRows.map { row ->
+                ReadingBlock(
+                    label = "${row.approxQuestions} Qs (${row.weightage})",
+                    textEn = "${row.section} — ${row.coreFormats}"
+                )
+            } + RssbCet12PdfCatalog.keyTakeaways.mapIndexed { i, t ->
+                ReadingBlock(label = "RULE ${i + 1}", textEn = t, isFormulaOrTrick = true)
+            }
+        )
+        val packs = clusters.map { c ->
+            val facts = c.keyFacts.mapIndexed { idx, f -> ReadingBlock("FACT ${idx + 1}", f) }
+            val qas = c.questions.map { qa ->
+                val opts = qa.options.mapIndexed { i, o -> "${letters.getOrElse(i) { "?" }}) $o" }.joinToString("   ")
+                val ansL = letters.getOrElse(qa.correctIndex) { "?" }
+                ReadingBlock(
+                    label = "Q${qa.num} • ${qa.formatTag}",
+                    textEn = "${qa.question}\n$opts",
+                    answerText = "Ans: ($ansL) ${qa.options.getOrElse(qa.correctIndex) { "" }} — ${qa.solution}",
+                    trickText = qa.shortTrick
+                )
+            }
+            ReadingChapter(
+                id = c.id,
+                source = source,
+                badge = "${c.subjectArea} • ${c.booklets}",
+                titleEn = c.title,
+                titleHi = c.hindiTitle,
+                subtitle = c.recurringPattern,
+                trickEn = c.masterTrickEn,
+                trickHi = c.masterTrickHi,
+                bookmarkId = c.id,
+                blocks = facts + qas
+            )
+        }
+        return listOf(overview) + packs
+    }
+
+    private fun refBankChapters(): List<ReadingChapter> = RefFactDomain.entries.map { domain ->
+        ReadingChapter(
+            id = domain.id,
+            source = ReadingSource.REF_BANK_100K,
+            badge = "${domain.count} VERIFIED FACTS",
+            titleEn = domain.label,
+            titleHi = domain.hindiLabel,
+            subtitle = "${domain.summary} • Browse all pages or tap Play for continuous Voice Mode",
+            blocks = emptyList(),
+            bookmarkId = domain.id,
+            refDomain = domain
+        )
     }
 
     private fun notesChapters(liveTopics: List<ExamFactTopic>): List<ReadingChapter> {
@@ -200,14 +303,29 @@ object ReadingModeRepository {
         }
     }
 
+    fun buildBlockSpeechText(block: ReadingBlock, showAnswers: Boolean, lang: ContentLanguage): String = buildString {
+        if (lang == ContentLanguage.HINDI && block.textHi.isNotBlank()) {
+            append(block.textHi)
+        } else {
+            append(block.textEn)
+            if (lang == ContentLanguage.BOTH && block.textHi.isNotBlank() && block.textHi != block.textEn) {
+                append(". ").append(block.textHi)
+            }
+        }
+        if (showAnswers && block.answerText.isNotBlank()) {
+            append(". Answer: ").append(block.answerText)
+        }
+        if (showAnswers && block.trickText.isNotBlank()) {
+            append(". Trick: ").append(block.trickText)
+        }
+    }
+
     fun buildSpeechText(chapter: ReadingChapter, showAnswers: Boolean, lang: ContentLanguage): String = buildString {
         if (lang != ContentLanguage.HINDI) append("${chapter.titleEn}. ")
         else if (chapter.titleHi.isNotBlank()) append("${chapter.titleHi}. ")
         if (chapter.trickEn.isNotBlank() && lang != ContentLanguage.HINDI) append("Short trick: ${chapter.trickEn}. ")
-        chapter.blocks.take(20).forEach { block ->
-            append("${block.label}: ${block.textEn}. ")
-            if (showAnswers && block.answerText.isNotBlank()) append("Answer: ${block.answerText}. ")
-            if (showAnswers && block.trickText.isNotBlank()) append("Trick: ${block.trickText}. ")
+        chapter.blocks.take(25).forEach { block ->
+            append("${block.label}: ${buildBlockSpeechText(block, showAnswers, lang)}. ")
         }
     }
 }

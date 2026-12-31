@@ -189,5 +189,5 @@ object ExpectedQuestionsCatalog {
                 ExpectedQuestionItem(6, "Static GK", "HIGH", "Which Indian institution regulates pension funds including the National Pension System (NPS)?", listOf("IRDAI", "SEBI", "PFRDA", "NABARD"), 2, "PFRDA regulates pensions; SEBI regulates capital markets; IRDAI regulates insurance.")
             )
         )
-    ) + BasicComputerInstructorCatalog.expectedSets + RrbNtpcCetGradCatalog.expectedSets + AdvancedStudyPacksCatalog.expectedSets
+    ) + BasicComputerInstructorCatalog.expectedSets + RrbNtpcCetGradCatalog.expectedSets + AdvancedStudyPacksCatalog.expectedSets + listOf(RssbCet12PdfCatalog.asExpectedExamSet, RssbCetGradPdfCatalog.asExpectedExamSet)
 }

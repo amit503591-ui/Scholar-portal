@@ -24,10 +24,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.DocumentExporter
+import com.example.core.rememberStudyAudioPlayer
 import com.example.data.ExpectedExamSet
 import com.example.data.ExpectedQuestionsCatalog
 import com.example.data.PastPapersCatalog
@@ -79,6 +82,8 @@ fun PastPapersScreen(
     onOpenReadingMode: (Boolean, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val audioPlayer = rememberStudyAudioPlayer()
+    val isSpeaking by audioPlayer.isSpeaking.collectAsStateWithLifecycle()
     val isRefreshing by toolsVm.isRefreshingSources.collectAsStateWithLifecycle()
     val livePapers by toolsVm.livePapers.collectAsStateWithLifecycle()
     val sourceStatuses by toolsVm.sourceStatuses.collectAsStateWithLifecycle()
@@ -156,6 +161,27 @@ fun PastPapersScreen(
                         Icon(Icons.Default.MenuBook, contentDescription = "Open in Reading Mode")
                     }
                     activePaper?.let { paper ->
+                        IconButton(
+                            onClick = {
+                                val letters = listOf("A", "B", "C", "D")
+                                val speech = buildString {
+                                    append("${paper.examName}. ")
+                                    paper.questions.forEach { q ->
+                                        append("Question ${q.number}: ${q.question}. ")
+                                        if (showSolutions) {
+                                            append("Answer ${letters.getOrElse(q.correctIndex) { "" }}: ${q.options.getOrNull(q.correctIndex).orEmpty()}. ${q.explanation}. ")
+                                        }
+                                    }
+                                }
+                                audioPlayer.toggle(paper.id, speech)
+                            },
+                            modifier = Modifier.testTag("pyq_voice_toggle")
+                        ) {
+                            Icon(
+                                if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                contentDescription = if (isSpeaking) "Stop voice reading" else "Read paper aloud"
+                            )
+                        }
                         IconButton(onClick = { showSolutions = !showSolutions }) {
                             Icon(
                                 if (showSolutions) Icons.Default.VisibilityOff else Icons.Default.Visibility,

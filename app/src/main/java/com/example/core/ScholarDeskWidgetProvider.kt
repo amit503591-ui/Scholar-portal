@@ -67,13 +67,24 @@ class ScholarDeskWidgetProvider : AppWidgetProvider() {
                 "Exam Tracker"
             }
 
+            val hubPrefs = context.getSharedPreferences("cet_offline_hub_store", Context.MODE_PRIVATE)
+            val todayDone = hubPrefs.getInt("today_qa_done", 0)
+            val dailyGoal = hubPrefs.getInt("daily_qa_goal", 50)
+            val dueCount = runCatching {
+                val arr = org.json.JSONArray(hubPrefs.getString("sm2_queue_json", "[]") ?: "[]")
+                val now = System.currentTimeMillis()
+                (0 until arr.length()).count { i ->
+                    (arr.optJSONObject(i)?.optLong("nextDueMillis", now) ?: now) <= now
+                }
+            }.getOrDefault(0)
+
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
             val allTopics = ExamFactsCatalog.allTopics
             val topic = allTopics[dayOfYear % allTopics.size]
             val fact = topic.facts[dayOfYear % topic.facts.size]
 
-            views.setTextViewText(R.id.widget_countdown, countdownText)
-            views.setTextViewText(R.id.widget_topic, "${topic.subject}: ${topic.topic}")
+            views.setTextViewText(R.id.widget_countdown, "$countdownText • $dueCount due")
+            views.setTextViewText(R.id.widget_topic, "Today $todayDone/$dailyGoal • ${topic.topic}")
             views.setTextViewText(R.id.widget_fact, fact)
 
             val openIntent = Intent(context, MainActivity::class.java).apply {

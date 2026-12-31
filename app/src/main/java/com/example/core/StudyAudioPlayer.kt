@@ -13,16 +13,26 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.UUID
 
+enum class VoiceLocale(val label: String, val locale: Locale) {
+    ENGLISH_IN("EN (IN)", Locale("en", "IN")),
+    ENGLISH_US("EN (US)", Locale.US),
+    HINDI("हिंदी (HI)", Locale("hi", "IN"))
+}
+
 class StudyAudioPlayer(context: Context) {
     private var tts: TextToSpeech? = null
     private var isReady = false
     private var pendingText: String? = null
+    private var pendingAutoDetect: Boolean = true
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
     private val _speechRate = MutableStateFlow(1.0f)
     val speechRate: StateFlow<Float> = _speechRate.asStateFlow()
+
+    private val _voiceLocale = MutableStateFlow(VoiceLocale.ENGLISH_IN)
+    val voiceLocale: StateFlow<VoiceLocale> = _voiceLocale.asStateFlow()
 
     var onUtteranceComplete: ((String?) -> Unit)? = null
 
@@ -32,7 +42,7 @@ class StudyAudioPlayer(context: Context) {
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
+                applyLocale(_voiceLocale.value)
                 tts?.setSpeechRate(_speechRate.value)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
@@ -40,7 +50,7 @@ class StudyAudioPlayer(context: Context) {
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        val completedKey = _activeKey.value
+                        val completedKey = utteranceId ?: _activeKey.value
                         _isSpeaking.value = false
                         _activeKey.value = null
                         onUtteranceComplete?.invoke(completedKey)
@@ -59,38 +69,69 @@ class StudyAudioPlayer(context: Context) {
                 })
                 isReady = true
                 pendingText?.let { text ->
+                    val auto = pendingAutoDetect
                     pendingText = null
-                    speakInternal(text)
+                    speakInternal(_activeKey.value ?: UUID.randomUUID().toString(), text, auto)
                 }
             }
         }
     }
 
-    fun toggle(key: String, text: String) {
+    private fun applyLocale(choice: VoiceLocale) {
+        val res = tts?.setLanguage(choice.locale)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts?.language = Locale.US
+        }
+    }
+
+    fun setVoiceLocale(choice: VoiceLocale) {
+        _voiceLocale.value = choice
+        if (isReady) applyLocale(choice)
+    }
+
+    fun cycleVoiceLocale() {
+        val values = VoiceLocale.entries
+        val next = values[(values.indexOf(_voiceLocale.value) + 1) % values.size]
+        setVoiceLocale(next)
+    }
+
+    private fun hasDevanagari(text: String): Boolean =
+        text.any { it in '\u0900'..'\u097F' }
+
+    fun toggle(key: String, text: String, autoDetectLanguage: Boolean = true) {
         val cleaned = cleanForSpeech(text)
         if (cleaned.isBlank()) return
         if (_isSpeaking.value && _activeKey.value == key) {
             stop()
             return
         }
-        play(key, cleaned)
+        play(key, cleaned, autoDetectLanguage)
     }
 
-    fun play(key: String, text: String) {
+    fun play(key: String, text: String, autoDetectLanguage: Boolean = true) {
         val cleaned = cleanForSpeech(text)
         if (cleaned.isBlank()) return
         _activeKey.value = key
         if (isReady) {
-            speakInternal(cleaned)
+            speakInternal(key, cleaned, autoDetectLanguage)
         } else {
             pendingText = cleaned
+            pendingAutoDetect = autoDetectLanguage
         }
     }
 
-    private fun speakInternal(text: String) {
+    private fun speakInternal(key: String, text: String, autoDetectLanguage: Boolean) {
         val chunked = text.take(3800)
+        if (autoDetectLanguage && hasDevanagari(chunked) && _voiceLocale.value != VoiceLocale.HINDI) {
+            val res = tts?.setLanguage(VoiceLocale.HINDI.locale)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                applyLocale(_voiceLocale.value)
+            }
+        } else {
+            applyLocale(_voiceLocale.value)
+        }
         tts?.setSpeechRate(_speechRate.value)
-        tts?.speak(chunked, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        tts?.speak(chunked, TextToSpeech.QUEUE_FLUSH, null, key)
         _isSpeaking.value = true
     }
 
@@ -119,12 +160,23 @@ class StudyAudioPlayer(context: Context) {
     }
 
     fun release() {
+        onUtteranceComplete = null
         stop()
         tts?.shutdown()
         tts = null
     }
 
     private fun cleanForSpeech(raw: String): String = raw
+        .replace("→", " gives ")
+        .replace("×", " times ")
+        .replace("÷", " divided by ")
+        .replace("−", " minus ")
+        .replace("²", " squared ")
+        .replace("³", " cubed ")
+        .replace("√", " square root of ")
+        .replace("≥", " greater than or equal to ")
+        .replace("≤", " less than or equal to ")
+        .replace("≠", " not equal to ")
         .replace(Regex("[#*`_>]+"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
