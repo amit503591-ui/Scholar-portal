@@ -91,6 +91,7 @@ fun SubjectBooksSection(
     onShowMessage: (String) -> Unit,
     hubStore: CetOfflineHubStore? = null,
     onOpenCommuteAudio: (() -> Unit)? = null,
+    allowedGroups: List<String>? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -99,8 +100,13 @@ fun SubjectBooksSection(
     val activeSpeechKey by audioPlayer.activeKey.collectAsStateWithLifecycle()
     val highlightsMap = hubStore?.bookHighlights?.collectAsStateWithLifecycle()?.value ?: emptyMap()
 
-    val allBooks = remember { SubjectBooksLibrary.books }
-    var groupFilter by remember { mutableStateOf("All") }
+    val allBooks = remember(allowedGroups) {
+        val raw = SubjectBooksLibrary.books
+        if (allowedGroups == null) raw else raw.filter { it.group in allowedGroups }
+    }
+    var groupFilter by remember(allowedGroups) {
+        mutableStateOf(allowedGroups?.singleOrNull() ?: "All")
+    }
     var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
     var searchQuery by remember { mutableStateOf("") }
     var readingBook by remember { mutableStateOf<StudyBook?>(null) }
@@ -110,7 +116,13 @@ fun SubjectBooksSection(
     var readerFontSp by remember { mutableFloatStateOf(15f) }
     var customHighlightInput by remember { mutableStateOf("") }
 
-    val groups = listOf("All", "CET Core", "RSSB Exams", "VGU PGDCA", "PDF Blueprints")
+    val groups = remember(allowedGroups) {
+        if (allowedGroups != null) {
+            if (allowedGroups.size <= 1) allowedGroups else listOf("All") + allowedGroups
+        } else {
+            listOf("All", "CET Core", "RSSB Exams", "VGU PGDCA", "VMOU BLIS", "PDF Blueprints")
+        }
+    }
 
     val filtered = remember(groupFilter, searchQuery, allBooks) {
         val q = searchQuery.trim()

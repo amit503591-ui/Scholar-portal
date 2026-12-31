@@ -16,8 +16,12 @@ android {
     applicationId = "com.aistudio.scholardesk.vkrqmn"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val envVersionName = (project.findProperty("APP_VERSION_NAME") as String?)
+      ?: System.getenv("APP_VERSION_NAME")
+    val envVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)
+      ?: System.getenv("APP_VERSION_CODE")
+    versionCode = envVersionCode?.toIntOrNull()?.takeIf { it > 0 } ?: 11
+    versionName = envVersionName?.takeIf { it.isNotBlank() } ?: "1.0.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -525,13 +525,13 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "ScholarDesk CET, PGDCA & BLIS (9M+)",
+                                    "RSSB CET Prep Hub (10+2 & Grad)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                                 Text(
-                                    "13 RSSB • CAT Mock • SQLite • Reader • FSRS & AI",
+                                    "12 Syllabus • 13 Exams • 150Q CAT Mock • Typing • 8M+ Bank",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                 )
@@ -542,6 +542,119 @@ fun HomeScreen(
                                 tint = MaterialTheme.colorScheme.tertiary
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.LibraryBooks,
+                            title = "VGU Online PGDCA",
+                            subtitle = "10 Modules • SQLite • Viva",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.VGU_PGDCA_HUB) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_vgu_pgdca_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.LibraryBooks,
+                            title = "VMOU Kota BLIS",
+                            subtitle = "BLIS 01–08 • CC/DDC Cards",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.VMOU_BLIS_HUB) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_vmou_blis_card")
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.SYLLABUS_CAPSULES) }
+                            .testTag("quick_syllabus_capsules_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.Newspaper,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Notes, Capsules & CA Digests",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Revision sheets • Subject PDFs • Offline sync • Regional toggle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Newspaper,
+                            title = "Daily GK",
+                            subtitle = "Daily/Weekly CA",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CURRENT_AFFAIRS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_daily_gk_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.MenuBook,
+                            title = "eBooks",
+                            subtitle = "16 PDF Books",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.SUBJECT_EBOOKS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_ebooks_card")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Quiz,
+                            title = "Test Series",
+                            subtitle = "12 CBT Subjects",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.TEST_SERIES) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_test_series_card")
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

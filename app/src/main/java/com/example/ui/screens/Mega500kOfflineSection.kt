@@ -70,13 +70,25 @@ fun Mega500kOfflineSection(
     bookmarkedIds: Set<String>,
     onToggleBookmark: (String) -> Unit,
     onShowMessage: (String) -> Unit,
+    allowedSubjects: List<MegaSubject>? = null,
+    initialSubject: MegaSubject? = null,
+    sectionTitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val isSpeaking by audioPlayer.isSpeaking.collectAsStateWithLifecycle()
     val activeKey by audioPlayer.activeKey.collectAsStateWithLifecycle()
 
-    var selectedSubject by remember { mutableStateOf<MegaSubject?>(null) }
+    val subjectPool = remember(allowedSubjects) { allowedSubjects ?: MegaSubject.entries }
+    var selectedSubject by remember(subjectPool, initialSubject) {
+        mutableStateOf<MegaSubject?>(
+            when {
+                initialSubject != null && initialSubject in subjectPool -> initialSubject
+                subjectPool.size == 1 -> subjectPool.first()
+                else -> null
+            }
+        )
+    }
     var pageIndex by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
@@ -85,10 +97,23 @@ fun Mega500kOfflineSection(
     var jumpInput by remember { mutableStateOf("") }
     val revealedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    val totalPages = remember(selectedSubject) { Mega500kOfflineBankEngine.pageCountFor(selectedSubject) }
-    val displayed = remember(selectedSubject, pageIndex, searchQuery) {
-        if (searchQuery.isNotBlank()) Mega500kOfflineBankEngine.searchSample(selectedSubject, searchQuery)
-        else Mega500kOfflineBankEngine.loadPage(selectedSubject, pageIndex)
+    val totalPoolCount = remember(subjectPool) { subjectPool.sumOf { it.count } }
+    val effectiveSubject = selectedSubject ?: subjectPool.singleOrNull()
+    val totalPages = remember(effectiveSubject, totalPoolCount) {
+        if (effectiveSubject != null) Mega500kOfflineBankEngine.pageCountFor(effectiveSubject)
+        else (totalPoolCount + Mega500kOfflineBankEngine.PAGE_SIZE - 1) / Mega500kOfflineBankEngine.PAGE_SIZE
+    }
+    val displayed = remember(effectiveSubject, pageIndex, searchQuery, subjectPool) {
+        if (searchQuery.isNotBlank()) {
+            Mega500kOfflineBankEngine.searchSample(effectiveSubject, searchQuery)
+                .filter { it.subject in subjectPool }
+        } else if (effectiveSubject != null) {
+            Mega500kOfflineBankEngine.loadPage(effectiveSubject, pageIndex)
+        } else {
+            Mega500kOfflineBankEngine.loadPage(null, pageIndex)
+                .filter { it.subject in subjectPool }
+                .ifEmpty { Mega500kOfflineBankEngine.loadPage(subjectPool.first(), pageIndex) }
+        }
     }
 
     fun exportPagePdf() {
@@ -99,8 +124,8 @@ fun Mega500kOfflineSection(
         }
         DocumentExporter.exportPdfAndShare(
             context,
-            "ScholarDesk 9M+ Bank — ${selectedSubject?.label ?: "All"} (Page ${pageIndex + 1})",
-            "Offline Hybrid Study Sheet (${displayed.size} of ${String.format(java.util.Locale.US, "%,d", Mega500kOfflineBankEngine.countFor(selectedSubject))} items)",
+            "ScholarDesk Offline Bank — ${effectiveSubject?.label ?: sectionTitle ?: "All"} (Page ${pageIndex + 1})",
+            "Offline Hybrid Study Sheet (${displayed.size} of ${String.format(java.util.Locale.US, "%,d", if (effectiveSubject != null) Mega500kOfflineBankEngine.countFor(effectiveSubject) else totalPoolCount)} items)",
             body
         ).onFailure { onShowMessage("PDF export failed: ${it.localizedMessage}") }
     }
@@ -119,29 +144,36 @@ fun Mega500kOfflineSection(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("MEGA OFFLINE STUDY BANK • 9M+", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("${String.format(java.util.Locale.US, "%,d", Mega500kOfflineBankEngine.totalCount)} Offline Items Across ${MegaSubject.entries.size} Subjects", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Zero-bloat hybrid offline engine combining ScholarDesk's curated RSSB CET, VGU PGDCA, VMOU BLIS, NCERT & World GK facts with exact algorithmic Maths, Science, CS, Reasoning, DDC/MARC & unit drill generators.", style = MaterialTheme.typography.bodySmall)
+                        Text(sectionTitle ?: "MEGA OFFLINE STUDY BANK", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("${String.format(java.util.Locale.US, "%,d", totalPoolCount)} Offline Items Across ${subjectPool.size} Subject${if (subjectPool.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Zero-bloat hybrid offline engine combining ScholarDesk's curated syllabus facts with exact algorithmic bilingual drill generators.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
 
-            item {
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedSubject == null,
-                        onClick = { selectedSubject = null; pageIndex = 0 },
-                        label = { Text("All (9.05M)") },
-                        modifier = Modifier.testTag("mega_sub_all")
-                    )
-                    MegaSubject.entries.forEach { s ->
-                        val shortCount = if (s.count >= 1_000_000) String.format(java.util.Locale.US, "%.2fM", s.count / 1_000_000.0).trimEnd('0').trimEnd('.') + "M"
-                        else "${s.count / 1000}K"
+            if (subjectPool.size > 1) {
+                item {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val allLabel = if (totalPoolCount >= 1_000_000) {
+                            "All (${String.format(java.util.Locale.US, "%.2fM", totalPoolCount / 1_000_000.0).trimEnd('0').trimEnd('.')}M)"
+                        } else {
+                            "All (${totalPoolCount / 1000}K)"
+                        }
                         FilterChip(
-                            selected = selectedSubject == s,
-                            onClick = { selectedSubject = s; pageIndex = 0 },
-                            label = { Text("${s.label} ($shortCount)") }
+                            selected = selectedSubject == null,
+                            onClick = { selectedSubject = null; pageIndex = 0 },
+                            label = { Text(allLabel) },
+                            modifier = Modifier.testTag("mega_sub_all")
                         )
+                        subjectPool.forEach { s ->
+                            val shortCount = if (s.count >= 1_000_000) String.format(java.util.Locale.US, "%.2fM", s.count / 1_000_000.0).trimEnd('0').trimEnd('.') + "M"
+                            else "${s.count / 1000}K"
+                            FilterChip(
+                                selected = selectedSubject == s,
+                                onClick = { selectedSubject = s; pageIndex = 0 },
+                                label = { Text("${s.label} ($shortCount)") }
+                            )
+                        }
                     }
                 }
             }

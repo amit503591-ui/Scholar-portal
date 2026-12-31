@@ -50,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,11 +72,14 @@ import com.example.data.CetQaCategory
 import com.example.data.CetSyllabusModule
 import com.example.data.ContentDeduplicator
 import com.example.data.ContentLanguage
+import com.example.data.DuplicateAuditReport
 import com.example.data.ExamFactsCatalog
 import com.example.data.MultiSourceContentFetcher
 import com.example.data.MultiSourceSyncResult
 import com.example.data.PastPapersCatalog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,12 +103,17 @@ fun CetSyllabusStudySection(
     var searchQuery by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(modules.firstOrNull()?.id) }
 
-    // Live duplicate audit across all bundled catalogs
-    val audit = remember {
-        ContentDeduplicator.auditCatalogs(
-            topics = ExamFactsCatalog.allTopics,
-            papers = PastPapersCatalog.papers
-        )
+    // Live duplicate audit computed asynchronously off the main thread
+    var audit by remember { mutableStateOf<DuplicateAuditReport?>(null) }
+    LaunchedEffect(Unit) {
+        audit = withContext(Dispatchers.Default) {
+            runCatching {
+                ContentDeduplicator.auditCatalogs(
+                    topics = ExamFactsCatalog.allTopics,
+                    papers = PastPapersCatalog.papers
+                )
+            }.getOrNull()
+        }
     }
 
     // Live 9-source fetch & cross-deduplication state
@@ -224,14 +233,19 @@ fun CetSyllabusStudySection(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
+                        val auditReport = audit
                         Text(
-                            "Checked ${audit.totalTopicsChecked} study topics (${audit.duplicateTopicsFound} near-duplicate titles flagged) and ${audit.totalQuestionsChecked} paper Qs (${audit.duplicateQuestionsFound} overlap flagged) using SHA-256 + Jaccard similarity.",
+                            if (auditReport != null) {
+                                "Checked ${auditReport.totalTopicsChecked} study topics (${auditReport.duplicateTopicsFound} near-duplicate titles flagged) and ${auditReport.totalQuestionsChecked} paper Qs (${auditReport.duplicateQuestionsFound} overlap flagged) using SHA-256 + Jaccard similarity."
+                            } else {
+                                "Running background SHA-256 + Jaccard duplicate check across study topics & past papers…"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                        if (audit.duplicateTitles.isNotEmpty()) {
+                        if (auditReport != null && auditReport.duplicateTitles.isNotEmpty()) {
                             Text(
-                                "Overlaps: ${audit.duplicateTitles.take(3).joinToString(" • ")}",
+                                "Overlaps: ${auditReport.duplicateTitles.take(3).joinToString(" • ")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                             )

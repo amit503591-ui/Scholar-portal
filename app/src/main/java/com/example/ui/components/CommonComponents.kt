@@ -423,6 +423,25 @@ fun SettingsBottomSheet(
             }
 
             if (onCheckUpdates != null) {
+                val settingsContext = androidx.compose.ui.platform.LocalContext.current
+                val apkVersion = remember(settingsContext) {
+                    com.example.core.GitHubAppUpdater.installedVersionName(settingsContext)
+                }
+                val apkBuild = remember(settingsContext) {
+                    com.example.core.GitHubAppUpdater.installedVersionCode(settingsContext)
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "App Version: v$apkVersion (Build $apkBuild) • Matches installed APK",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
                 OutlinedButton(
                     onClick = {
                         onDismiss()

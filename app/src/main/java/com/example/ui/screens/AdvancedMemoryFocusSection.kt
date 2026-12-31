@@ -278,7 +278,9 @@ private fun VoiceQuizCard(
     var verdict by remember { mutableStateOf("") }
 
     val recognizer = remember(context) {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+        runCatching {
+            if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+        }.getOrNull()
     }
     DisposableEffect(recognizer) {
         onDispose { runCatching { recognizer?.destroy() } }
@@ -317,7 +319,12 @@ private fun VoiceQuizCard(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
         }
-        sr.startListening(intent)
+        runCatching {
+            sr.startListening(intent)
+        }.onFailure {
+            isListening = false
+            onShowMessage("Speech recognition could not start: ${it.localizedMessage ?: "unavailable"}")
+        }
     }
 
     val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->

@@ -48,31 +48,41 @@ object ContentDeduplicator {
         "the", "a", "an", "of", "in", "on", "to", "for", "and", "or", "is", "are",
         "was", "were", "with", "by", "from", "at", "as", "that", "this", "which", "who"
     )
+    private val HTML_TAG_REGEX = Regex("<[^>]+>")
+    private val NON_WORD_REGEX = Regex("[^a-z0-9\\u0900-\\u097F\\s]")
+    private val SPACE_REGEX = Regex("\\s+")
 
     fun normalize(text: String): String = text
         .lowercase(Locale.US)
-        .replace(Regex("<[^>]+>"), " ")
-        .replace(Regex("[^a-z0-9\\u0900-\\u097F\\s]"), " ")
-        .split(Regex("\\s+"))
+        .replace(HTML_TAG_REGEX, " ")
+        .replace(NON_WORD_REGEX, " ")
+        .split(SPACE_REGEX)
         .filter { it.length > 1 && it !in STOP_WORDS }
         .joinToString(" ")
         .trim()
 
-    fun fingerprint(text: String): String {
-        val norm = normalize(text)
+    fun fingerprint(text: String): String = fingerprintNormalized(normalize(text))
+
+    private fun fingerprintNormalized(norm: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(norm.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun tokenSet(text: String): Set<String> =
-        normalize(text).split(" ").filter { it.isNotBlank() }.toSet()
+    private fun tokenSetFromNormalized(norm: String): Set<String> =
+        if (norm.isBlank()) emptySet() else norm.split(" ").filter { it.isNotBlank() }.toSet()
 
     fun jaccardSimilarity(a: String, b: String): Double {
-        val setA = tokenSet(a)
-        val setB = tokenSet(b)
+        val setA = tokenSetFromNormalized(normalize(a))
+        val setB = tokenSetFromNormalized(normalize(b))
+        return jaccardSets(setA, setB)
+    }
+
+    private fun jaccardSets(setA: Set<String>, setB: Set<String>): Double {
         if (setA.isEmpty() || setB.isEmpty()) return 0.0
-        val intersection = setA.intersect(setB).size
-        val union = setA.union(setB).size
+        var intersection = 0
+        val (small, large) = if (setA.size <= setB.size) setA to setB else setB to setA
+        for (tok in small) if (tok in large) intersection++
+        val union = setA.size + setB.size - intersection
         return if (union == 0) 0.0 else intersection.toDouble() / union.toDouble()
     }
 
@@ -80,9 +90,10 @@ object ContentDeduplicator {
         val norm = normalize(candidate)
         if (norm.isBlank()) return true
         if (norm in existingNorms) return true
-        val fp = fingerprint(candidate)
+        val fp = fingerprintNormalized(norm)
         if (fp in existingNorms) return true
-        return existingList.any { jaccardSimilarity(norm, it) >= threshold }
+        val candTokens = tokenSetFromNormalized(norm)
+        return existingList.any { jaccardSets(candTokens, tokenSetFromNormalized(it)) >= threshold }
     }
 
     fun deduplicateTopics(
@@ -94,7 +105,7 @@ object ContentDeduplicator {
         existing.forEach { t ->
             val key = normalize(t.topic)
             seenNorms.add(key)
-            seenNorms.add(fingerprint(t.topic))
+            seenNorms.add(fingerprintNormalized(key))
             seenStrings.add(key)
         }
         val unique = mutableListOf<ExamFactTopic>()
@@ -105,7 +116,7 @@ object ContentDeduplicator {
                 dupes++
             } else {
                 seenNorms.add(key)
-                seenNorms.add(fingerprint(topic.topic))
+                seenNorms.add(fingerprintNormalized(key))
                 seenStrings.add(key)
                 unique.add(topic)
             }
@@ -122,18 +133,18 @@ object ContentDeduplicator {
         existing.forEach { q ->
             val key = normalize(q.question)
             seenNorms.add(key)
-            seenNorms.add(fingerprint(q.question))
+            seenNorms.add(fingerprintNormalized(key))
             seenStrings.add(key)
         }
         val unique = mutableListOf<PastPaperQuestion>()
         var dupes = 0
-        incoming.forEachIndexed { idx, q ->
+        incoming.forEach { q ->
             val key = normalize(q.question)
             if (isDuplicateText(q.question, seenNorms, seenStrings, threshold = 0.78)) {
                 dupes++
             } else {
                 seenNorms.add(key)
-                seenNorms.add(fingerprint(q.question))
+                seenNorms.add(fingerprintNormalized(key))
                 seenStrings.add(key)
                 unique.add(q.copy(number = unique.size + 1))
             }
@@ -150,7 +161,7 @@ object ContentDeduplicator {
         existing.forEach { item ->
             val key = normalize(item.headline)
             seenNorms.add(key)
-            seenNorms.add(fingerprint(item.headline))
+            seenNorms.add(fingerprintNormalized(key))
             seenStrings.add(key)
         }
         val unique = mutableListOf<CurrentAffairsItem>()
@@ -161,7 +172,7 @@ object ContentDeduplicator {
                 dupes++
             } else {
                 seenNorms.add(key)
-                seenNorms.add(fingerprint(item.headline))
+                seenNorms.add(fingerprintNormalized(key))
                 seenStrings.add(key)
                 unique.add(item)
             }
@@ -174,31 +185,35 @@ object ContentDeduplicator {
         papers: List<PastQuestionPaper>
     ): DuplicateAuditReport {
         val seenTopicNorms = mutableSetOf<String>()
-        val seenTopicList = mutableListOf<String>()
+        val seenTopicTokens = mutableListOf<Set<String>>()
         var dupTopics = 0
         val dupNames = mutableListOf<String>()
         topics.forEach { t ->
             val key = normalize(t.topic)
-            if (isDuplicateText(t.topic, seenTopicNorms, seenTopicList, 0.80)) {
+            val tokens = tokenSetFromNormalized(key)
+            val isDup = key.isBlank() || key in seenTopicNorms || seenTopicTokens.any { jaccardSets(tokens, it) >= 0.80 }
+            if (isDup) {
                 dupTopics++
                 dupNames.add("Topic: ${t.topic}")
             } else {
                 seenTopicNorms.add(key)
-                seenTopicList.add(key)
+                seenTopicTokens.add(tokens)
             }
         }
         val allQs = papers.flatMap { it.questions }
         val seenQNorms = mutableSetOf<String>()
-        val seenQList = mutableListOf<String>()
+        val seenQTokens = mutableListOf<Set<String>>()
         var dupQs = 0
         allQs.forEach { q ->
             val key = normalize(q.question)
-            if (isDuplicateText(q.question, seenQNorms, seenQList, 0.82)) {
+            val tokens = tokenSetFromNormalized(key)
+            val isDup = key.isBlank() || key in seenQNorms || seenQTokens.any { jaccardSets(tokens, it) >= 0.82 }
+            if (isDup) {
                 dupQs++
                 dupNames.add("Q: ${q.question.take(56)}")
             } else {
                 seenQNorms.add(key)
-                seenQList.add(key)
+                seenQTokens.add(tokens)
             }
         }
         return DuplicateAuditReport(

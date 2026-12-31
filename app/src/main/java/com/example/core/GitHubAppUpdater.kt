@@ -41,6 +41,20 @@ object GitHubAppUpdater {
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME
 
+    fun currentVersionCode(): Int = BuildConfig.VERSION_CODE
+
+    fun installedVersionName(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            ?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.VERSION_NAME
+    }.getOrDefault(BuildConfig.VERSION_NAME)
+
+    fun installedVersionCode(context: Context): Long = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+        else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrDefault(BuildConfig.VERSION_CODE.toLong())
+
     fun isRemoteVersionNewer(remoteTag: String, currentVersion: String = BuildConfig.VERSION_NAME): Boolean {
         val remoteParts = normalizeVersion(remoteTag)
         val localParts = normalizeVersion(currentVersion)

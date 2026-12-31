@@ -51,6 +51,7 @@ import com.example.core.StudyAudioPlayer
 import com.example.data.ContentLanguage
 import com.example.data.SubjectBooksLibrary
 import com.example.data.VguPgdcaCatalog
+import com.example.data.VmouBlisCatalog
 import kotlinx.coroutines.delay
 
 private data class CommuteAudioTrack(val id: String, val title: String, val subtitle: String, val speech: String)
@@ -60,13 +61,17 @@ private data class CommuteAudioTrack(val id: String, val title: String, val subt
 fun CommuteAudioPlayerDialog(
     audioPlayer: StudyAudioPlayer,
     hubStore: CetOfflineHubStore,
+    initialMode: String = "Books",
+    allowedModes: List<String> = listOf("Books", "PGDCA", "BLIS", "SM-2"),
     onDismiss: () -> Unit
 ) {
     val isSpeaking by audioPlayer.isSpeaking.collectAsStateWithLifecycle()
     val speechRate by audioPlayer.speechRate.collectAsStateWithLifecycle()
     val queueItems by hubStore.queue.collectAsStateWithLifecycle()
 
-    var playlistMode by remember { mutableStateOf("Books") } // Books, PGDCA, SM-2
+    var playlistMode by remember(initialMode, allowedModes) {
+        mutableStateOf(if (initialMode in allowedModes) initialMode else allowedModes.first())
+    }
     var trackIndex by remember { mutableIntStateOf(0) }
     var autoAdvance by remember { mutableStateOf(true) }
     var sleepMinutes by remember { mutableIntStateOf(0) } // 0 = Off
@@ -82,6 +87,14 @@ fun CommuteAudioPlayerDialog(
                     speech = "${m.titleEn}. ${m.summaryEn}. " + m.notes.joinToString(". ") { it.first }
                 )
             }
+            "BLIS" -> VmouBlisCatalog.papers.map { p ->
+                CommuteAudioTrack(
+                    id = "aud_${p.id}",
+                    title = "${p.code} • ${p.titleEn}",
+                    subtitle = p.type,
+                    speech = "${p.code}. ${p.titleEn}. ${p.summaryEn}. " + p.notes.joinToString(". ") { it.first }
+                )
+            }
             "SM-2" -> queueItems.map { q ->
                 CommuteAudioTrack(
                     id = "aud_${q.id}",
@@ -92,7 +105,7 @@ fun CommuteAudioPlayerDialog(
             }.ifEmpty {
                 listOf(CommuteAudioTrack("empty", "No SM-2 cards queued yet", "Add mistakes from mocks/quizzes", "Your spaced repetition queue is currently empty."))
             }
-            else -> SubjectBooksLibrary.books.map { b ->
+            else -> SubjectBooksLibrary.books.filter { it.group != "VGU PGDCA" && it.group != "VMOU BLIS" }.map { b ->
                 CommuteAudioTrack(
                     id = "aud_${b.id}",
                     title = b.titleEn,
@@ -143,7 +156,7 @@ fun CommuteAudioPlayerDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Books", "PGDCA", "SM-2").forEach { mode ->
+                    allowedModes.forEach { mode ->
                         FilterChip(
                             selected = playlistMode == mode,
                             onClick = {

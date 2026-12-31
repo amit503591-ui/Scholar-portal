@@ -93,7 +93,10 @@ import com.example.ui.screens.PastPapersScreen
 import com.example.ui.screens.PowerHubScreen
 import com.example.ui.screens.RevisionPlannerScreen
 import com.example.ui.screens.StudyGroupsScreen
+import com.example.ui.screens.SubjectEbooksScreen
 import com.example.ui.screens.SubjectFactsScreen
+import com.example.ui.screens.SubjectTestSeriesScreen
+import com.example.ui.screens.SyllabusCapsulesScreen
 import com.example.ui.screens.SyllabusTrackerScreen
 import com.example.ui.screens.TutorScreen
 import com.example.ui.screens.TypingTrainerScreen
@@ -101,6 +104,8 @@ import com.example.data.ReadingSource
 import com.example.ui.screens.NtpcGradHubScreen
 import com.example.ui.screens.ReadingModeScreen
 import com.example.ui.screens.RssbCet12HubScreen
+import com.example.ui.screens.VguPgdcaHubScreen
+import com.example.ui.screens.VmouBlisHubScreen
 import com.example.ui.screens.VoiceCoachScreen
 import com.example.ui.screens.signOutScholar
 import com.example.ui.theme.ScholarDeskTheme
@@ -530,6 +535,32 @@ private fun ScholarDeskApp(
                                     )
                                 },
                                 onOpenOmrScanner = { activeOverlay = ActiveToolOverlay.OMR_EVALUATOR },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.VGU_PGDCA_HUB -> VguPgdcaHubScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.VMOU_BLIS_HUB -> VmouBlisHubScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.SYLLABUS_CAPSULES -> SyllabusCapsulesScreen(
+                                bookmarkedIds = bookmarkedIds,
+                                onToggleBookmark = { id -> scope.launch { prefsStore.toggleBookmark(id) } },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.SUBJECT_EBOOKS -> SubjectEbooksScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.TEST_SERIES -> SubjectTestSeriesScreen(
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )

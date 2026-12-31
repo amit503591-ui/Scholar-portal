@@ -74,7 +74,10 @@ import com.example.core.rememberStudyAudioPlayer
 import com.example.data.Cet12ClusterPack
 import com.example.data.CetQaBilingualHelper
 import com.example.data.CetQaCategory
+import com.example.data.CapsuleTrack
 import com.example.data.ContentLanguage
+import com.example.data.MegaSubject
+import com.example.data.OldPaperTrack
 import com.example.data.RssbCet12PdfCatalog
 import com.example.data.RssbCetGradPdfCatalog
 
@@ -95,13 +98,13 @@ fun RssbCet12HubScreen(
     val isSpeaking by audioPlayer.isSpeaking.collectAsStateWithLifecycle()
     val activeSpeechKey by audioPlayer.activeKey.collectAsStateWithLifecycle()
 
-    // 0=Syllabus, 1=RSSB Exams(13), 2=10+2(96), 3=Grad(80), 4=6000+Q&A, 5=150Q Mock, 6=Maps, 7=Speed&Queue, 8=VGU PGDCA
+    // 0=Syllabus, 1=RSSB Exams(13), 2=Old Papers(18), 3=10+2(96), 4=Grad(80), 5=6000+Q&A, 6=150Q Mock, 7=Maps, 8=Speed&Queue, 9=Pro Typing, 10=Books PDF, 11=Study Lab, 12=Doc Reader, 13=CET Bank(8.1M), 14=Memory & AI
     var selectedLevelTab by remember { mutableIntStateOf(0) }
     var bankJumpCategory by remember { mutableStateOf<CetQaCategory?>(null) }
     var showPaperBuilder by remember { mutableStateOf(false) }
     var showCommuteAudio by remember { mutableStateOf(false) }
     var showAiHelper by remember { mutableStateOf(false) }
-    val isGrad = selectedLevelTab == 3
+    val isGrad = selectedLevelTab == 4
     val allClusters = remember(isGrad) {
         if (isGrad) RssbCetGradPdfCatalog.clusters else RssbCet12PdfCatalog.clusters
     }
@@ -173,20 +176,20 @@ fun RssbCet12HubScreen(
                             when (selectedLevelTab) {
                                 0 -> "CET Complete Syllabus"
                                 1 -> "13 RSSB CET Exams"
-                                2 -> "RSSB CET 10+2 Blueprint"
-                                3 -> "RSSB CET Grad Blueprint"
-                                4 -> "CET 6,000+ Q&A Bank"
-                                5 -> "CET 150Q Timed Mock"
-                                6 -> "RJ & India Map Drills"
-                                7 -> "Speed & SM-2 Queue"
-                                8 -> "VGU Jaipur Online PGDCA"
-                                9 -> "Subject Books (PDF)"
-                                10 -> "Study Lab & Backup"
-                                11 -> "PDF, DOC & Text Reader"
-                                12 -> "9.05M Offline Bank"
-                                13 -> "VMOU Kota BLIS (01–08)"
-                                14 -> "Pro Labs: SQL / BLIS / Typing"
-                                else -> "Memory, Voice, Focus & AI"
+                                2 -> "CET & RSSB Old Papers"
+                                3 -> "RSSB CET 10+2 Blueprint"
+                                4 -> "RSSB CET Grad Blueprint"
+                                5 -> "CET 6,000+ Q&A Bank"
+                                6 -> "CET 150Q Timed Mock"
+                                7 -> "RJ & India Map Drills"
+                                8 -> "Speed & SM-2 Queue"
+                                9 -> "Pro LDC Typing Lab"
+                                10 -> "CET Books (PDF)"
+                                11 -> "Study Lab & Backup"
+                                12 -> "PDF, DOC & Text Reader"
+                                13 -> "CET Offline Bank (8.1M)"
+                                14 -> "Memory, Voice, Focus & AI"
+                                else -> "Revision Capsules & Digests"
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
@@ -210,7 +213,7 @@ fun RssbCet12HubScreen(
                         ) {
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Build printable PDF paper and OMR sheet")
                         }
-                        if (selectedLevelTab == 2 || selectedLevelTab == 3) {
+                        if (selectedLevelTab == 3 || selectedLevelTab == 4) {
                             IconButton(
                                 onClick = { onOpenReadingMode(isGrad, expandedId ?: allClusters.firstOrNull()?.id) },
                                 modifier = Modifier.testTag("cet12_open_reading_mode")
@@ -224,26 +227,26 @@ fun RssbCet12HubScreen(
                     val tabItems = listOf(
                         "Syllabus (12)" to "cet_tab_syllabus",
                         "RSSB Exams (13)" to "cet_tab_rssb_sub",
+                        "Old Papers (18)" to "cet_tab_old_papers",
                         "10+2 (96)" to "cet_tab_10_plus_2",
                         "Grad (80)" to "cet_tab_graduation",
                         "6,000+ Q&A" to "cet_tab_6000_bank",
                         "150Q Mock" to "cet_tab_150_mock",
                         "Maps" to "cet_tab_maps",
                         "Speed & Queue" to "cet_tab_speed_queue",
-                        "VGU PGDCA (10)" to "cet_tab_vgu_pgdca",
-                        "Books PDF (16)" to "cet_tab_books_pdf",
+                        "Pro Typing" to "cet_tab_pro_typing",
+                        "Books PDF" to "cet_tab_books_pdf",
                         "Study Lab" to "cet_tab_study_lab",
                         "Doc Reader" to "cet_tab_doc_reader",
-                        "9.05M Bank" to "cet_tab_9m_bank",
-                        "VMOU BLIS (8)" to "cet_tab_vmou_blis",
-                        "Pro Labs" to "cet_tab_pro_labs",
-                        "Memory & AI" to "cet_tab_memory_ai"
+                        "CET Bank (8.1M)" to "cet_tab_cet_bank",
+                        "Memory & AI" to "cet_tab_memory_ai",
+                        "Capsules (10)" to "cet_tab_capsules"
                     )
                     tabItems.forEachIndexed { idx, (label, tag) ->
                         Tab(
                             selected = selectedLevelTab == idx,
                             onClick = {
-                                if (idx == 4) bankJumpCategory = null
+                                if (idx == 5) bankJumpCategory = null
                                 selectedLevelTab = idx
                                 searchQuery = ""
                             },
@@ -256,172 +259,120 @@ fun RssbCet12HubScreen(
         }
     ) { innerPadding ->
         when (selectedLevelTab) {
-            0 -> {
-                CetSyllabusStudySection(
-                    audioPlayer = audioPlayer,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onPracticeCategory = { cat ->
-                        bankJumpCategory = cat
-                        selectedLevelTab = 4
-                    },
-                    onShowMessage = onShowMessage,
-                    hubStore = hubStore,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
+            0 -> CetSyllabusStudySection(
+                audioPlayer = audioPlayer,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onPracticeCategory = { cat ->
+                    bankJumpCategory = cat
+                    selectedLevelTab = 5
+                },
+                onShowMessage = onShowMessage,
+                hubStore = hubStore,
+                modifier = Modifier.padding(innerPadding)
+            )
+            1 -> RssbSubExamsSection(
+                audioPlayer = audioPlayer,
+                hubStore = hubStore,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            2 -> OldPapersWithSolutionsSection(
+                track = OldPaperTrack.CET,
+                audioPlayer = audioPlayer,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            5 -> Cet5000QaBankSection(
+                audioPlayer = audioPlayer,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onShowMessage = onShowMessage,
+                initialCategory = bankJumpCategory,
+                hubStore = hubStore,
+                modifier = Modifier.padding(innerPadding)
+            )
+            6 -> Cet150MockSection(
+                hubStore = hubStore,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            7 -> InteractiveMapDrillSection(modifier = Modifier.padding(innerPadding))
+            8 -> CetSpeedAndQueueSection(
+                hubStore = hubStore,
+                bookmarkedIds = bookmarkedIds,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            9 -> Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().widthIn(max = 780.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item { ProLdcTypingCard(hubStore = hubStore, onShowMessage = onShowMessage) }
+                    item { Spacer(modifier = Modifier.height(24.dp)) }
+                }
             }
-            1 -> {
-                RssbSubExamsSection(
-                    audioPlayer = audioPlayer,
-                    hubStore = hubStore,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            4 -> {
-                Cet5000QaBankSection(
-                    audioPlayer = audioPlayer,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onShowMessage = onShowMessage,
-                    initialCategory = bankJumpCategory,
-                    hubStore = hubStore,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            5 -> {
-                Cet150MockSection(
-                    hubStore = hubStore,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            6 -> {
-                InteractiveMapDrillSection(modifier = Modifier.padding(innerPadding))
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            7 -> {
-                CetSpeedAndQueueSection(
-                    hubStore = hubStore,
-                    bookmarkedIds = bookmarkedIds,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            8 -> {
-                VguPgdcaStudySection(
-                    audioPlayer = audioPlayer,
-                    hubStore = hubStore,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                return@Scaffold
-            }
-            9 -> {
-                SubjectBooksSection(
-                    audioPlayer = audioPlayer,
-                    onShowMessage = onShowMessage,
-                    hubStore = hubStore,
-                    onOpenCommuteAudio = { showCommuteAudio = true },
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            10 -> {
-                StudyLabToolsSection(
-                    hubStore = hubStore,
-                    onShowMessage = onShowMessage,
-                    onOpenOmrScanner = onOpenOmrScanner,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            11 -> {
-                DocumentReaderSection(
-                    audioPlayer = audioPlayer,
-                    onShowMessage = onShowMessage,
-                    hubStore = hubStore,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            12 -> {
-                Mega500kOfflineSection(
-                    audioPlayer = audioPlayer,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            13 -> {
-                VmouBlisStudySection(
-                    audioPlayer = audioPlayer,
-                    hubStore = hubStore,
-                    bookmarkedIds = bookmarkedIds,
-                    onToggleBookmark = onToggleBookmark,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            14 -> {
-                AdvancedPracticalLabsSection(
-                    hubStore = hubStore,
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                return@Scaffold
-            }
-            15 -> {
-                AdvancedMemoryFocusSection(
-                    hubStore = hubStore,
-                    audioPlayer = audioPlayer,
-                    onOpenAiHelper = { showAiHelper = true },
-                    onShowMessage = onShowMessage,
-                    modifier = Modifier.padding(innerPadding)
-                )
-                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
-                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
-                if (showAiHelper) AdvancedAiHelperDialog { showAiHelper = false }
-                return@Scaffold
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
+            10 -> SubjectBooksSection(
+                audioPlayer = audioPlayer,
+                onShowMessage = onShowMessage,
+                hubStore = hubStore,
+                onOpenCommuteAudio = { showCommuteAudio = true },
+                allowedGroups = listOf("CET Core", "RSSB Exams", "PDF Blueprints"),
+                modifier = Modifier.padding(innerPadding)
+            )
+            11 -> StudyLabToolsSection(
+                hubStore = hubStore,
+                onShowMessage = onShowMessage,
+                onOpenOmrScanner = onOpenOmrScanner,
+                modifier = Modifier.padding(innerPadding)
+            )
+            12 -> DocumentReaderSection(
+                audioPlayer = audioPlayer,
+                onShowMessage = onShowMessage,
+                hubStore = hubStore,
+                modifier = Modifier.padding(innerPadding)
+            )
+            13 -> Mega500kOfflineSection(
+                audioPlayer = audioPlayer,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onShowMessage = onShowMessage,
+                allowedSubjects = MegaSubject.entries.filter {
+                    it != MegaSubject.VMOU_BLIS && it != MegaSubject.COMP_PGDCA
+                },
+                sectionTitle = "RSSB CET OFFLINE BANK",
+                modifier = Modifier.padding(innerPadding)
+            )
+            14 -> AdvancedMemoryFocusSection(
+                hubStore = hubStore,
+                audioPlayer = audioPlayer,
+                onOpenAiHelper = { showAiHelper = true },
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            15 -> SyllabusCapsulesSection(
+                allowedTracks = listOf(CapsuleTrack.CET_RSSB, CapsuleTrack.GOVT_GENERAL),
+                audioPlayer = audioPlayer,
+                bookmarkedIds = bookmarkedIds,
+                onToggleBookmark = onToggleBookmark,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(innerPadding)
+            )
+            else -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
+            ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -642,19 +593,26 @@ fun RssbCet12HubScreen(
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
-        if (showPaperBuilder) {
-            CustomPaperBuilderDialog(
-                onDismiss = { showPaperBuilder = false },
-                onShowMessage = onShowMessage
-            )
         }
-        if (showCommuteAudio) {
-            CommuteAudioPlayerDialog(
-                audioPlayer = audioPlayer,
-                hubStore = hubStore,
-                onDismiss = { showCommuteAudio = false }
-            )
-        }
+    }
+
+    if (showPaperBuilder) {
+        CustomPaperBuilderDialog(
+            onDismiss = { showPaperBuilder = false },
+            onShowMessage = onShowMessage
+        )
+    }
+    if (showCommuteAudio) {
+        CommuteAudioPlayerDialog(
+            audioPlayer = audioPlayer,
+            hubStore = hubStore,
+            initialMode = "Books",
+            allowedModes = listOf("Books", "SM-2"),
+            onDismiss = { showCommuteAudio = false }
+        )
+    }
+    if (showAiHelper) {
+        AdvancedAiHelperDialog { showAiHelper = false }
     }
 }
 

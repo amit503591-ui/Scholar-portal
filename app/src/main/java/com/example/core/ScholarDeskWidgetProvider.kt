@@ -39,10 +39,12 @@ class ScholarDeskWidgetProvider : AppWidgetProvider() {
         }
 
         fun refreshAllWidgets(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, ScholarDeskWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
-            ids.forEach { id -> updateSingleWidget(context, manager, id) }
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context)
+                val component = ComponentName(context, ScholarDeskWidgetProvider::class.java)
+                val ids = manager.getAppWidgetIds(component)
+                ids.forEach { id -> updateSingleWidget(context, manager, id) }
+            }
         }
 
         private fun updateSingleWidget(
@@ -80,11 +82,12 @@ class ScholarDeskWidgetProvider : AppWidgetProvider() {
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
             val allTopics = ExamFactsCatalog.allTopics
-            val topic = allTopics[dayOfYear % allTopics.size]
-            val fact = topic.facts[dayOfYear % topic.facts.size]
+            val topic = allTopics.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+            val fact = topic?.facts?.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+                ?: "Open ScholarDesk for today's study target."
 
             views.setTextViewText(R.id.widget_countdown, "$countdownText • $dueCount due")
-            views.setTextViewText(R.id.widget_topic, "Today $todayDone/$dailyGoal • ${topic.topic}")
+            views.setTextViewText(R.id.widget_topic, "Today $todayDone/$dailyGoal • ${topic?.topic ?: "Daily Study"}")
             views.setTextViewText(R.id.widget_fact, fact)
 
             val openIntent = Intent(context, MainActivity::class.java).apply {

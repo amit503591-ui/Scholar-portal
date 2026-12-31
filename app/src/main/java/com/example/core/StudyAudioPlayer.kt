@@ -40,47 +40,53 @@ class StudyAudioPlayer(context: Context) {
     val activeKey: StateFlow<String?> = _activeKey.asStateFlow()
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                applyLocale(_voiceLocale.value)
-                tts?.setSpeechRate(_speechRate.value)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        _isSpeaking.value = true
-                    }
+        runCatching {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    runCatching {
+                        applyLocale(_voiceLocale.value)
+                        tts?.setSpeechRate(_speechRate.value)
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                _isSpeaking.value = true
+                            }
 
-                    override fun onDone(utteranceId: String?) {
-                        val completedKey = utteranceId ?: _activeKey.value
-                        _isSpeaking.value = false
-                        _activeKey.value = null
-                        onUtteranceComplete?.invoke(completedKey)
-                    }
+                            override fun onDone(utteranceId: String?) {
+                                val completedKey = utteranceId ?: _activeKey.value
+                                _isSpeaking.value = false
+                                _activeKey.value = null
+                                onUtteranceComplete?.invoke(completedKey)
+                            }
 
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _activeKey.value = null
-                    }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                _isSpeaking.value = false
+                                _activeKey.value = null
+                            }
 
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        _isSpeaking.value = false
-                        _activeKey.value = null
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                _isSpeaking.value = false
+                                _activeKey.value = null
+                            }
+                        })
+                        isReady = true
+                        pendingText?.let { text ->
+                            val auto = pendingAutoDetect
+                            pendingText = null
+                            speakInternal(_activeKey.value ?: UUID.randomUUID().toString(), text, auto)
+                        }
                     }
-                })
-                isReady = true
-                pendingText?.let { text ->
-                    val auto = pendingAutoDetect
-                    pendingText = null
-                    speakInternal(_activeKey.value ?: UUID.randomUUID().toString(), text, auto)
                 }
             }
         }
     }
 
     private fun applyLocale(choice: VoiceLocale) {
-        val res = tts?.setLanguage(choice.locale)
-        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts?.language = Locale.US
+        runCatching {
+            val res = tts?.setLanguage(choice.locale)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.language = Locale.US
+            }
         }
     }
 
@@ -122,23 +128,28 @@ class StudyAudioPlayer(context: Context) {
 
     private fun speakInternal(key: String, text: String, autoDetectLanguage: Boolean) {
         val chunked = text.take(3800)
-        if (autoDetectLanguage && hasDevanagari(chunked) && _voiceLocale.value != VoiceLocale.HINDI) {
-            val res = tts?.setLanguage(VoiceLocale.HINDI.locale)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+        runCatching {
+            if (autoDetectLanguage && hasDevanagari(chunked) && _voiceLocale.value != VoiceLocale.HINDI) {
+                val res = tts?.setLanguage(VoiceLocale.HINDI.locale)
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    applyLocale(_voiceLocale.value)
+                }
+            } else {
                 applyLocale(_voiceLocale.value)
             }
-        } else {
-            applyLocale(_voiceLocale.value)
+            tts?.setSpeechRate(_speechRate.value)
+            tts?.speak(chunked, TextToSpeech.QUEUE_FLUSH, null, key)
+            _isSpeaking.value = true
+        }.onFailure {
+            _isSpeaking.value = false
+            _activeKey.value = null
         }
-        tts?.setSpeechRate(_speechRate.value)
-        tts?.speak(chunked, TextToSpeech.QUEUE_FLUSH, null, key)
-        _isSpeaking.value = true
     }
 
     fun setSpeed(rate: Float) {
         val clamped = rate.coerceIn(0.75f, 2.0f)
         _speechRate.value = clamped
-        tts?.setSpeechRate(clamped)
+        runCatching { tts?.setSpeechRate(clamped) }
     }
 
     fun cycleSpeed() {
@@ -154,7 +165,7 @@ class StudyAudioPlayer(context: Context) {
 
     fun stop() {
         pendingText = null
-        tts?.stop()
+        runCatching { tts?.stop() }
         _isSpeaking.value = false
         _activeKey.value = null
     }
@@ -162,7 +173,7 @@ class StudyAudioPlayer(context: Context) {
     fun release() {
         onUtteranceComplete = null
         stop()
-        tts?.shutdown()
+        runCatching { tts?.shutdown() }
         tts = null
     }
 

@@ -96,8 +96,10 @@ fun AppUpdateDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val installedName = remember(context) { GitHubAppUpdater.installedVersionName(context) }
+                val installedCode = remember(context) { GitHubAppUpdater.installedVersionCode(context) }
                 Text(
-                    "Repo: ${GitHubAppUpdater.REPO_OWNER}/${GitHubAppUpdater.REPO_NAME}\nInstalled version: v${GitHubAppUpdater.currentVersionName()}",
+                    "Repo: ${GitHubAppUpdater.REPO_OWNER}/${GitHubAppUpdater.REPO_NAME}\nInstalled APK version: v$installedName (Build $installedCode)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

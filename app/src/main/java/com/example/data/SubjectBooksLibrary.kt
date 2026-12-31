@@ -231,7 +231,7 @@ object SubjectBooksLibrary {
             id = "book_vmou_blis",
             titleEn = "VMOU Kota BLIS — Complete Diploma Book (01–08)",
             titleHi = "VMOU कोटा BLIS — संपूर्ण पुस्तक (BLIS-01 से 08)",
-            group = "PDF Blueprints",
+            group = "VMOU BLIS",
             chapterCount = VmouBlisCatalog.papers.size,
             estimatedPages = 22,
             descriptionEn = "All 8 theory & practical papers: Five Laws, PMEST, CC/DDC, CCC/AACR-2R, POSDCORB, CAS/SDI & KOHA/SOUL.",

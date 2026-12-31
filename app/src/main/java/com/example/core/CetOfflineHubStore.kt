@@ -558,10 +558,10 @@ class CetOfflineHubStore(private val context: Context) {
         _goals.value = g
     }
 
-    private fun loadGoals(): CetGoalsState {
+    private fun loadGoals(): CetGoalsState = runCatching {
         val today = CetGoalsState.todayKey()
         val savedKey = prefs.getString("today_date_key", today) ?: today
-        return CetGoalsState(
+        CetGoalsState(
             dailyQaGoal = prefs.getInt("daily_qa_goal", 50),
             todayQaDone = if (savedKey == today) prefs.getInt("today_qa_done", 0) else 0,
             todayDateKey = today,
@@ -572,7 +572,7 @@ class CetOfflineHubStore(private val context: Context) {
             targetExamName = prefs.getString("target_exam_name", "RSSB CET").orEmpty(),
             targetExamDateMillis = prefs.getLong("target_exam_date_ms", 0L)
         )
-    }
+    }.getOrDefault(CetGoalsState())
 
     private fun saveHeatmap(map: Map<String, Int>) {
         val obj = JSONObject()
@@ -639,8 +639,9 @@ class CetOfflineHubStore(private val context: Context) {
         }
     }.getOrDefault(emptyMap())
 
-    private fun loadPlannerDone(): Set<String> =
+    private fun loadPlannerDone(): Set<String> = runCatching {
         prefs.getStringSet("planner_done_set", emptySet())?.toSet() ?: emptySet()
+    }.getOrDefault(emptySet())
 
     private fun saveTopics(list: List<ExamFactTopic>) {
         val arr = JSONArray()

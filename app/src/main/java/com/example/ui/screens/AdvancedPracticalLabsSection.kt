@@ -57,7 +57,7 @@ import com.example.core.DocumentExporter
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private fun createSandboxDb(): SQLiteDatabase {
+private fun createSandboxDb(): SQLiteDatabase? = runCatching {
     val db = SQLiteDatabase.create(null)
     db.execSQL("CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, city TEXT, marks INTEGER);")
     db.execSQL("CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT, credits INTEGER);")
@@ -67,8 +67,8 @@ private fun createSandboxDb(): SQLiteDatabase {
     db.execSQL("INSERT INTO courses VALUES ('PG101','C Programming',4),('PG102','DBMS & SQL',4),('PG103','DSA & OS',4),('BL01','Library Society',4);")
     db.execSQL("INSERT INTO enrollments VALUES (1,'PG101','A'),(1,'PG102','A+'),(2,'PG102','A+'),(2,'BL01','A'),(3,'PG101','B'),(4,'PG103','A'),(5,'PG102','B+');")
     db.execSQL("INSERT INTO library_books VALUES ('AC-101','Five Laws of Library Science','Ranganathan, S.R.','020',5),('AC-102','Prolegomena to Library Classification','Ranganathan, S.R.','025.4',3),('AC-103','Let Us C','Kanetkar, Yashavant','005.13',7),('AC-104','Database System Concepts','Silberschatz, A.','005.74',4);")
-    return db
-}
+    db
+}.getOrNull()
 
 @Composable
 fun AdvancedPracticalLabsSection(
@@ -135,23 +135,33 @@ fun AdvancedPracticalLabsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
+fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
     val db = remember { createSandboxDb() }
-    DisposableEffect(Unit) { onDispose { runCatching { db.close() } } }
+    DisposableEffect(Unit) { onDispose { runCatching { db?.close() } } }
 
     var sql by remember {
         mutableStateOf("SELECT s.name, s.city, c.title, e.grade\nFROM students s\nINNER JOIN enrollments e ON s.id = e.sid\nINNER JOIN courses c ON e.ccode = c.code\nORDER BY s.marks DESC;")
     }
     var columns by remember { mutableStateOf<List<String>>(emptyList()) }
     var rows by remember { mutableStateOf<List<List<String>>>(emptyList()) }
-    var statusMsg by remember { mutableStateOf("Tables: students, courses, enrollments, library_books") }
-    var isError by remember { mutableStateOf(false) }
+    var statusMsg by remember {
+        mutableStateOf(
+            if (db != null) "Tables: students, courses, enrollments, library_books"
+            else "In-memory SQLite unavailable on this device."
+        )
+    }
+    var isError by remember { mutableStateOf(db == null) }
 
     fun executeQuery() {
+        val activeDb = db ?: run {
+            isError = true
+            statusMsg = "In-memory SQLite unavailable on this device."
+            return
+        }
         runCatching {
             val clean = sql.trim()
             if (clean.uppercase(Locale.US).startsWith("SELECT") || clean.uppercase(Locale.US).startsWith("PRAGMA")) {
-                db.rawQuery(clean, null).use { c ->
+                activeDb.rawQuery(clean, null).use { c ->
                     val cols = c.columnNames.toList()
                     val data = mutableListOf<List<String>>()
                     while (c.moveToNext() && data.size < 50) {
@@ -163,7 +173,7 @@ private fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
                     isError = false
                 }
             } else {
-                db.execSQL(clean)
+                activeDb.execSQL(clean)
                 columns = emptyList()
                 rows = emptyList()
                 statusMsg = "Statement executed successfully."
@@ -177,7 +187,7 @@ private fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { executeQuery() }
+    LaunchedEffect(Unit) { if (db != null) executeQuery() }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -213,21 +223,28 @@ private fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
                     Text("Run SQL")
                 }
                 OutlinedButton(onClick = {
-                    db.execSQL("DROP TABLE IF EXISTS enrollments"); db.execSQL("DROP TABLE IF EXISTS students")
-                    db.execSQL("DROP TABLE IF EXISTS courses"); db.execSQL("DROP TABLE IF EXISTS library_books")
-                    val fresh = listOf(
-                        "CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, city TEXT, marks INTEGER);",
-                        "CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT, credits INTEGER);",
-                        "CREATE TABLE enrollments (sid INTEGER, ccode TEXT, grade TEXT);",
-                        "CREATE TABLE library_books (acc_no TEXT PRIMARY KEY, title TEXT, author TEXT, ddc TEXT, copies INTEGER);",
-                        "INSERT INTO students VALUES (1,'Aarav Sharma','Jaipur',88),(2,'Meera Jain','Kota',92),(3,'Rohan Verma','Udaipur',74),(4,'Pooja Singh','Jodhpur',81),(5,'Karan Rathore','Ajmer',69);",
-                        "INSERT INTO courses VALUES ('PG101','C Programming',4),('PG102','DBMS & SQL',4),('PG103','DSA & OS',4),('BL01','Library Society',4);",
-                        "INSERT INTO enrollments VALUES (1,'PG101','A'),(1,'PG102','A+'),(2,'PG102','A+'),(2,'BL01','A'),(3,'PG101','B'),(4,'PG103','A'),(5,'PG102','B+');",
-                        "INSERT INTO library_books VALUES ('AC-101','Five Laws of Library Science','Ranganathan, S.R.','020',5),('AC-102','Prolegomena to Library Classification','Ranganathan, S.R.','025.4',3),('AC-103','Let Us C','Kanetkar, Yashavant','005.13',7),('AC-104','Database System Concepts','Silberschatz, A.','005.74',4);"
-                    )
-                    fresh.forEach { db.execSQL(it) }
-                    onShowMessage("Sandbox tables reset.")
-                    executeQuery()
+                    val activeDb = db ?: return@OutlinedButton
+                    runCatching {
+                        activeDb.execSQL("DROP TABLE IF EXISTS enrollments"); activeDb.execSQL("DROP TABLE IF EXISTS students")
+                        activeDb.execSQL("DROP TABLE IF EXISTS courses"); activeDb.execSQL("DROP TABLE IF EXISTS library_books")
+                        val fresh = listOf(
+                            "CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, city TEXT, marks INTEGER);",
+                            "CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT, credits INTEGER);",
+                            "CREATE TABLE enrollments (sid INTEGER, ccode TEXT, grade TEXT);",
+                            "CREATE TABLE library_books (acc_no TEXT PRIMARY KEY, title TEXT, author TEXT, ddc TEXT, copies INTEGER);",
+                            "INSERT INTO students VALUES (1,'Aarav Sharma','Jaipur',88),(2,'Meera Jain','Kota',92),(3,'Rohan Verma','Udaipur',74),(4,'Pooja Singh','Jodhpur',81),(5,'Karan Rathore','Ajmer',69);",
+                            "INSERT INTO courses VALUES ('PG101','C Programming',4),('PG102','DBMS & SQL',4),('PG103','DSA & OS',4),('BL01','Library Society',4);",
+                            "INSERT INTO enrollments VALUES (1,'PG101','A'),(1,'PG102','A+'),(2,'PG102','A+'),(2,'BL01','A'),(3,'PG101','B'),(4,'PG103','A'),(5,'PG102','B+');",
+                            "INSERT INTO library_books VALUES ('AC-101','Five Laws of Library Science','Ranganathan, S.R.','020',5),('AC-102','Prolegomena to Library Classification','Ranganathan, S.R.','025.4',3),('AC-103','Let Us C','Kanetkar, Yashavant','005.13',7),('AC-104','Database System Concepts','Silberschatz, A.','005.74',4);"
+                        )
+                        fresh.forEach { activeDb.execSQL(it) }
+                    }.onSuccess {
+                        onShowMessage("Sandbox tables reset.")
+                        executeQuery()
+                    }.onFailure {
+                        isError = true
+                        statusMsg = "Reset failed: ${it.localizedMessage}"
+                    }
                 }) { Text("Reset DB") }
             }
             Text(statusMsg, style = MaterialTheme.typography.labelSmall, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
@@ -252,7 +269,7 @@ private fun SqliteSandboxCard(onShowMessage: (String) -> Unit) {
 }
 
 @Composable
-private fun BlisCatalogueBuilderCard(onShowMessage: (String) -> Unit) {
+fun BlisCatalogueBuilderCard(onShowMessage: (String) -> Unit) {
     val context = LocalContext.current
     var standard by remember { mutableStateOf("AACR-2R") } // AACR-2R, CCC, MARC-21
     var author by remember { mutableStateOf("Ranganathan, S. R.") }
@@ -388,7 +405,7 @@ private fun BlisCatalogueBuilderCard(onShowMessage: (String) -> Unit) {
 }
 
 @Composable
-private fun ProLdcTypingCard(hubStore: CetOfflineHubStore, onShowMessage: (String) -> Unit) {
+fun ProLdcTypingCard(hubStore: CetOfflineHubStore, onShowMessage: (String) -> Unit) {
     val engPassage = "The Rajasthan Staff Selection Board conducts competitive examinations fairly across all districts. Candidates must maintain accuracy, neat formatting, proper punctuation, and steady typing speed during the Phase II efficiency test."
     val hiPassage = "राजस्थान कर्मचारी चयन बोर्ड द्वारा आयोजित परीक्षाओं में सटीक वर्तनी, गति और विराम चिह्नों का विशेष महत्व होता है। नियमित अभ्यास से आप अपनी दक्षता बढ़ा सकते हैं।"
 
