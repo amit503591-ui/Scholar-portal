@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -67,11 +68,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.CetOfflineHubStore
 import com.example.core.StudyAudioPlayer
+import com.example.data.CetQaBilingualHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 private enum class DocKind { NONE, PDF, TEXT }
@@ -127,10 +131,112 @@ private fun readLegacyDocBestEffort(bytes: ByteArray): String {
     }
 }
 
+private fun stripBasicXml(xml: String): String = xml
+    .replace(Regex("</(p|div|h[1-6]|li|tr|a:p)>", RegexOption.IGNORE_CASE), "\n")
+    .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+    .replace(Regex("<[^>]+>"), " ")
+    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    .replace("&quot;", "\"").replace("&apos;", "'").replace("&nbsp;", " ")
+    .lines().map { it.trim().replace(Regex("\\s{2,}"), " ") }.filter { it.isNotBlank() }
+    .joinToString("\n")
+
+private fun readPptxText(bytes: ByteArray): String {
+    val slides = mutableListOf<Pair<Int, String>>()
+    ZipInputStream(bytes.inputStream()).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            val match = Regex("ppt/slides/slide(\\d+)\\.xml").matchEntire(entry.name)
+            if (match != null) {
+                val out = ByteArrayOutputStream()
+                zis.copyTo(out)
+                val slideNo = match.groupValues[1].toIntOrNull() ?: 0
+                val txt = stripBasicXml(out.toString("UTF-8"))
+                if (txt.isNotBlank()) slides.add(slideNo to "=== SLIDE $slideNo ===\n$txt")
+            }
+            entry = zis.nextEntry
+        }
+    }
+    return slides.sortedBy { it.first }.joinToString("\n\n") { it.second }
+        .ifBlank { "No readable slide text found in this PPTX file." }
+}
+
+private fun readXlsxText(bytes: ByteArray): String {
+    val shared = mutableListOf<String>()
+    var sheetXml = ""
+    ZipInputStream(bytes.inputStream()).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            when {
+                entry.name == "xl/sharedStrings.xml" -> {
+                    val out = ByteArrayOutputStream(); zis.copyTo(out)
+                    Regex("<si>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(out.toString("UTF-8"))
+                        .forEach { m -> shared.add(stripBasicXml(m.groupValues[1]).replace("\n", " ")) }
+                }
+                entry.name == "xl/worksheets/sheet1.xml" -> {
+                    val out = ByteArrayOutputStream(); zis.copyTo(out)
+                    sheetXml = out.toString("UTF-8")
+                }
+            }
+            entry = zis.nextEntry
+        }
+    }
+    if (shared.isEmpty() && sheetXml.isBlank()) return "No spreadsheet text found in XLSX file."
+    val sb = StringBuilder("=== XLSX SHEET 1 PREVIEW ===\n\n")
+    if (shared.isNotEmpty()) {
+        sb.append(shared.take(250).chunked(5).joinToString("\n") { it.joinToString(" | ") })
+    } else {
+        sb.append(stripBasicXml(sheetXml).take(5000))
+    }
+    return sb.toString()
+}
+
+private fun readEpubText(bytes: ByteArray): String {
+    val chapters = mutableListOf<Pair<String, String>>()
+    ZipInputStream(bytes.inputStream()).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            val lower = entry.name.lowercase(Locale.US)
+            if ((lower.endsWith(".xhtml") || lower.endsWith(".html") || lower.endsWith(".htm")) && !lower.contains("nav.")) {
+                val out = ByteArrayOutputStream(); zis.copyTo(out)
+                val clean = stripBasicXml(out.toString("UTF-8"))
+                if (clean.length > 40) chapters.add(entry.name to clean)
+            }
+            entry = zis.nextEntry
+        }
+    }
+    return chapters.sortedBy { it.first }.take(15).joinToString("\n\n---\n\n") { it.second }
+        .ifBlank { "No readable XHTML chapter text found in this EPUB file." }
+}
+
+private data class AutoDocQuizItem(val prompt: String, val answer: String, val options: List<String>)
+
+private fun generateOfflineDocQuiz(text: String, maxItems: Int = 8): List<AutoDocQuizItem> {
+    val candidateWords = Regex("\\b[A-Za-z]{5,18}\\b")
+        .findAll(text).map { it.value }.distinct()
+        .filterNot { it.lowercase(Locale.US) in setOf("which", "about", "there", "their", "these", "those", "where", "would", "could", "should", "through", "between", "because", "under", "after", "before", "while", "using", "other") }
+        .toList()
+    if (candidateWords.size < 4) return emptyList()
+    val lines = text.lines().map { it.trim() }.filter { it.length in 35..220 }
+    val out = mutableListOf<AutoDocQuizItem>()
+    for ((idx, line) in lines.withIndex()) {
+        if (out.size >= maxItems) break
+        val keyWord = candidateWords.firstOrNull { w -> line.contains(Regex("\\b${Regex.escape(w)}\\b")) } ?: continue
+        val blanked = line.replaceFirst(Regex("\\b${Regex.escape(keyWord)}\\b"), "______")
+        val distractors = candidateWords.filterNot { it.equals(keyWord, true) }
+            .drop((idx * 3) % (candidateWords.size - 1).coerceAtLeast(1)).take(3)
+        if (distractors.size == 3) {
+            val opts = (distractors + keyWord).shuffled()
+            out.add(AutoDocQuizItem(prompt = blanked, answer = keyWord, options = opts))
+        }
+    }
+    return out
+}
+
 @Composable
 fun DocumentReaderSection(
     audioPlayer: StudyAudioPlayer,
     onShowMessage: (String) -> Unit,
+    hubStore: CetOfflineHubStore? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -150,11 +256,17 @@ fun DocumentReaderSection(
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pdfZoom by remember { mutableFloatStateOf(1f) }
 
-    // Text/DOCX/DOC state
+    // Text/DOCX/DOC/EPUB/PPTX/XLSX state
     var textContent by remember { mutableStateOf("") }
     var textSearch by remember { mutableStateOf("") }
     var fontSizeSp by remember { mutableFloatStateOf(15f) }
     var themeMode by remember { mutableStateOf("Sepia") } // Light, Sepia, Dark
+    var showMarginNotes by remember { mutableStateOf(false) }
+    var marginNoteInput by remember { mutableStateOf("") }
+    var lookupTerm by remember { mutableStateOf("") }
+    var showAutoQuiz by remember { mutableStateOf(false) }
+    var autoQuizItems by remember { mutableStateOf<List<AutoDocQuizItem>>(emptyList()) }
+    var autoQuizPicked by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
 
     fun closePdf() {
         runCatching { pdfRenderer?.close() }
@@ -215,6 +327,21 @@ fun DocumentReaderSection(
                             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                                 ?: error("Cannot read DOC stream")
                             Triple(DocKind.TEXT, name, Pair(null, readLegacyDocBestEffort(bytes)))
+                        }
+                        lower.endsWith(".epub") || mime == "application/epub+zip" -> {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                ?: error("Cannot read EPUB stream")
+                            Triple(DocKind.TEXT, name, Pair(null, readEpubText(bytes)))
+                        }
+                        lower.endsWith(".pptx") || mime.contains("presentationml") -> {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                ?: error("Cannot read PPTX stream")
+                            Triple(DocKind.TEXT, name, Pair(null, readPptxText(bytes)))
+                        }
+                        lower.endsWith(".xlsx") || mime.contains("spreadsheetml") -> {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                ?: error("Cannot read XLSX stream")
+                            Triple(DocKind.TEXT, name, Pair(null, readXlsxText(bytes)))
                         }
                         else -> {
                             val text = context.contentResolver.openInputStream(uri)?.use {
@@ -278,8 +405,8 @@ fun DocumentReaderSection(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("UNIVERSAL DOCUMENT READER", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("Open PDF, DOCX, DOC, TXT & Markdown Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Zero storage permissions required — opens via Android's secure file picker. Includes PDF zoom/paging, Word text extraction, Light/Sepia/Dark modes, search, and Voice Read-Aloud.", style = MaterialTheme.typography.bodySmall)
+                        Text("Open PDF, DOCX, DOC, EPUB, PPTX, XLSX & TXT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Zero storage permissions — Android system picker. Includes PDF zoom, Split-View margin notes, offline bilingual term lookup & Auto-Quiz generator.", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
@@ -287,6 +414,9 @@ fun DocumentReaderSection(
                                         arrayOf(
                                             "application/pdf",
                                             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "application/epub+zip",
                                             "application/msword",
                                             "text/plain",
                                             "text/markdown",
@@ -300,7 +430,7 @@ fun DocumentReaderSection(
                             ) {
                                 Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Open PDF / DOC / TXT")
+                                Text("Open File")
                             }
                         }
                     }
@@ -382,6 +512,61 @@ fun DocumentReaderSection(
                             listOf("Light", "Sepia", "Dark").forEach { m ->
                                 FilterChip(selected = themeMode == m, onClick = { themeMode = m }, label = { Text(m) })
                             }
+                            FilterChip(
+                                selected = showMarginNotes,
+                                onClick = { showMarginNotes = !showMarginNotes },
+                                label = { Text("Split Notes") },
+                                modifier = Modifier.testTag("doc_split_notes_chip")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    autoQuizItems = generateOfflineDocQuiz(textContent)
+                                    autoQuizPicked = emptyMap()
+                                    if (autoQuizItems.isEmpty()) onShowMessage("Need more English prose lines to generate MCQs.")
+                                    else showAutoQuiz = true
+                                },
+                                modifier = Modifier.testTag("doc_auto_quiz_btn")
+                            ) { Text("Auto-Quiz") }
+                        }
+                        if (showMarginNotes) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("SPLIT-VIEW MARGIN NOTE & BILINGUAL LOOKUP", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    OutlinedTextField(
+                                        value = marginNoteInput,
+                                        onValueChange = { marginNoteInput = it },
+                                        placeholder = { Text("Jot a summary or tricky point from $docName…") },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                if (marginNoteInput.isNotBlank()) {
+                                                    hubStore?.addTrickyNote("Doc: ${docName.take(18)}", marginNoteInput)
+                                                    onShowMessage("Saved margin note to Tricky Notes!")
+                                                    marginNoteInput = ""
+                                                }
+                                            },
+                                            enabled = hubStore != null && marginNoteInput.isNotBlank()
+                                        ) { Text("Save Note") }
+                                        OutlinedTextField(
+                                            value = lookupTerm,
+                                            onValueChange = { lookupTerm = it },
+                                            placeholder = { Text("EN→HI term") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (lookupTerm.isNotBlank()) {
+                                        val translated = remember(lookupTerm) { CetQaBilingualHelper.toHindiText(lookupTerm) }
+                                        Text("Lookup: $lookupTerm → $translated", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Font ${fontSizeSp.toInt()}sp", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(68.dp))
@@ -428,12 +613,54 @@ fun DocumentReaderSection(
                     ) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("No document open yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("• PDF: Native high-DPI page rendering + Zoom + Prev/Next\n• DOCX: Clean paragraph & table text extraction\n• DOC: Best-effort text preview (convert to DOCX/PDF for exact layout)\n• TXT / MD / CSV / JSON: Search, Sepia/Dark mode & Voice Read-Aloud", style = MaterialTheme.typography.bodySmall)
+                            Text("• PDF: Native high-DPI page rendering + Zoom + Prev/Next\n• DOCX / DOC: Word text extraction (.doc is best-effort)\n• EPUB / PPTX / XLSX: eBooks, lecture slides & spreadsheets\n• TXT / MD / CSV / JSON: Split notes, lookup, Auto-Quiz & voice", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+    }
+
+    if (showAutoQuiz) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAutoQuiz = false },
+            title = { Text("Offline Auto-Quiz (${autoQuizItems.size} Qs)") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val correctCount = autoQuizItems.indices.count { i -> autoQuizPicked[i] == autoQuizItems[i].answer }
+                    Text("Score: $correctCount / ${autoQuizItems.size} • Generated offline from $docName", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    autoQuizItems.forEachIndexed { idx, q ->
+                        val picked = autoQuizPicked[idx]
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Q${idx + 1}. ${q.prompt}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                q.options.forEach { opt ->
+                                    FilterChip(
+                                        selected = picked == opt,
+                                        onClick = { autoQuizPicked = autoQuizPicked + (idx to opt) },
+                                        label = {
+                                            Text(
+                                                opt + if (picked != null && opt == q.answer) " ✓" else if (picked == opt && opt != q.answer) " ✕" else ""
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showAutoQuiz = false }) { Text("Done") }
+            }
+        )
     }
 }

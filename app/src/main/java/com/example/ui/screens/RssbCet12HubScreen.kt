@@ -100,6 +100,7 @@ fun RssbCet12HubScreen(
     var bankJumpCategory by remember { mutableStateOf<CetQaCategory?>(null) }
     var showPaperBuilder by remember { mutableStateOf(false) }
     var showCommuteAudio by remember { mutableStateOf(false) }
+    var showAiHelper by remember { mutableStateOf(false) }
     val isGrad = selectedLevelTab == 3
     val allClusters = remember(isGrad) {
         if (isGrad) RssbCetGradPdfCatalog.clusters else RssbCet12PdfCatalog.clusters
@@ -182,8 +183,10 @@ fun RssbCet12HubScreen(
                                 9 -> "Subject Books (PDF)"
                                 10 -> "Study Lab & Backup"
                                 11 -> "PDF, DOC & Text Reader"
-                                12 -> "525K Offline Bank"
-                                else -> "VMOU Kota BLIS (01–08)"
+                                12 -> "9.05M Offline Bank"
+                                13 -> "VMOU Kota BLIS (01–08)"
+                                14 -> "Pro Labs: SQL / BLIS / Typing"
+                                else -> "Memory, Voice, Focus & AI"
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
@@ -231,8 +234,10 @@ fun RssbCet12HubScreen(
                         "Books PDF (16)" to "cet_tab_books_pdf",
                         "Study Lab" to "cet_tab_study_lab",
                         "Doc Reader" to "cet_tab_doc_reader",
-                        "525K Bank" to "cet_tab_525k_bank",
-                        "VMOU BLIS (8)" to "cet_tab_vmou_blis"
+                        "9.05M Bank" to "cet_tab_9m_bank",
+                        "VMOU BLIS (8)" to "cet_tab_vmou_blis",
+                        "Pro Labs" to "cet_tab_pro_labs",
+                        "Memory & AI" to "cet_tab_memory_ai"
                     )
                     tabItems.forEachIndexed { idx, (label, tag) ->
                         Tab(
@@ -355,6 +360,7 @@ fun RssbCet12HubScreen(
                 DocumentReaderSection(
                     audioPlayer = audioPlayer,
                     onShowMessage = onShowMessage,
+                    hubStore = hubStore,
                     modifier = Modifier.padding(innerPadding)
                 )
                 if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
@@ -384,6 +390,29 @@ fun RssbCet12HubScreen(
                 )
                 if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
                 if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
+                return@Scaffold
+            }
+            14 -> {
+                AdvancedPracticalLabsSection(
+                    hubStore = hubStore,
+                    onShowMessage = onShowMessage,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
+                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
+                return@Scaffold
+            }
+            15 -> {
+                AdvancedMemoryFocusSection(
+                    hubStore = hubStore,
+                    audioPlayer = audioPlayer,
+                    onOpenAiHelper = { showAiHelper = true },
+                    onShowMessage = onShowMessage,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                if (showPaperBuilder) CustomPaperBuilderDialog({ showPaperBuilder = false }, onShowMessage)
+                if (showCommuteAudio) CommuteAudioPlayerDialog(audioPlayer, hubStore) { showCommuteAudio = false }
+                if (showAiHelper) AdvancedAiHelperDialog { showAiHelper = false }
                 return@Scaffold
             }
         }

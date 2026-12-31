@@ -525,13 +525,13 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "ScholarDesk CET & PGDCA Hub (525K+)",
+                                    "ScholarDesk CET, PGDCA & BLIS (9M+)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                                 Text(
-                                    "13 RSSB • 150Q Mock • Books • PDF/DOC/TXT • Lab",
+                                    "13 RSSB • CAT Mock • SQLite • Reader • FSRS & AI",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                 )

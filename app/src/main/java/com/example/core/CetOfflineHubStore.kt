@@ -12,6 +12,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import java.security.MessageDigest
+import android.util.Base64
+import kotlin.math.exp
+import kotlin.math.pow
+
 data class Sm2QueueItem(
     val id: String,
     val titleEn: String,
@@ -21,7 +26,45 @@ data class Sm2QueueItem(
     val sourceTag: String,
     val intervalDays: Int = 1,
     val nextDueMillis: Long = System.currentTimeMillis(),
-    val reviews: Int = 0
+    val reviews: Int = 0,
+    val stabilityDays: Double = 1.0,
+    val difficulty: Double = 5.0,
+    val lapses: Int = 0
+) {
+    /** Approximate FSRS-style retention probability (0..100%). */
+    fun retentionPct(nowMillis: Long = System.currentTimeMillis()): Int {
+        val elapsedDays = ((nowMillis - (nextDueMillis - intervalDays * 86_400_000L)).coerceAtLeast(0L)) / 86_400_000.0
+        val s = stabilityDays.coerceAtLeast(0.5)
+        val r = exp(-elapsedDays / (s * 1.45))
+        return (r * 100.0).toInt().coerceIn(5, 100)
+    }
+}
+
+data class MockHistoryRecord(
+    val id: String,
+    val timestamp: Long,
+    val totalQ: Int,
+    val netMarks: Double,
+    val maxMarks: Double,
+    val correct: Int,
+    val wrong: Int,
+    val blank: Int,
+    val skippedE: Int,
+    val avgSecPerQ: Double,
+    val rushedCount: Int,
+    val slowCount: Int,
+    val isCatMode: Boolean = false
+)
+
+data class BackupDiffPreview(
+    val version: Int,
+    val queueCountCurrent: Int,
+    val queueCountIncoming: Int,
+    val notesCountCurrent: Int,
+    val notesCountIncoming: Int,
+    val mockCountCurrent: Int,
+    val mockCountIncoming: Int,
+    val daysTrackedIncoming: Int
 )
 
 data class CetGoalsState(
@@ -81,6 +124,9 @@ class CetOfflineHubStore(private val context: Context) {
     private val _plannerDone = MutableStateFlow(loadPlannerDone())
     val plannerDone: StateFlow<Set<String>> = _plannerDone.asStateFlow()
 
+    private val _mockHistory = MutableStateFlow(loadMockHistory())
+    val mockHistory: StateFlow<List<MockHistoryRecord>> = _mockHistory.asStateFlow()
+
     fun addOrBumpMistake(
         id: String,
         titleEn: String,
@@ -111,21 +157,32 @@ class CetOfflineHubStore(private val context: Context) {
         val nextList = _queue.value.map { item ->
             if (item.id != id) item
             else {
-                val nextInterval = if (!remembered) 1 else when (item.intervalDays) {
-                    1 -> 3
-                    3 -> 7
-                    7 -> 21
-                    else -> 21
+                // Adaptive FSRS-style stability/difficulty update
+                val newDiff = (item.difficulty + if (remembered) -0.35 else 0.75).coerceIn(1.0, 10.0)
+                val newStab = if (!remembered) {
+                    (item.stabilityDays * 0.45).coerceAtLeast(1.0)
+                } else {
+                    val gain = (11.0 - newDiff) * 0.35 + 1.25
+                    (item.stabilityDays * gain).coerceIn(1.0, 180.0)
                 }
+                val nextInterval = if (!remembered) 1 else newStab.toInt().coerceIn(2, 180)
                 item.copy(
                     intervalDays = nextInterval,
                     nextDueMillis = System.currentTimeMillis() + nextInterval * 86_400_000L,
-                    reviews = item.reviews + 1
+                    reviews = item.reviews + 1,
+                    stabilityDays = newStab,
+                    difficulty = newDiff,
+                    lapses = item.lapses + if (remembered) 0 else 1
                 )
             }
         }
         saveQueue(nextList)
         ScholarDeskWidgetProvider.refreshAllWidgets(context)
+    }
+
+    fun recordMockAttempt(rec: MockHistoryRecord) {
+        val updated = (listOf(rec) + _mockHistory.value).take(50)
+        saveMockHistory(updated)
     }
 
     fun removeFromQueue(id: String) {
@@ -253,10 +310,112 @@ class CetOfflineHubStore(private val context: Context) {
         root.put("trickyNotes", prefs.getString("tricky_notes_json", "[]"))
         root.put("bookHighlights", prefs.getString("book_highlights_json", "{}"))
         root.put("plannerDone", JSONArray(_plannerDone.value.toList()))
+        root.put("mockHistory", prefs.getString("mock_history_json", "[]"))
         return root.toString(2)
     }
 
-    fun importBackupJson(raw: String): Result<String> = runCatching {
+    private fun deriveKeyBytes(passcode: String): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest("ScholarDesk:$passcode".toByteArray(Charsets.UTF_8))
+    }
+
+    fun exportEncryptedBackup(passcode: String): String {
+        val plain = exportBackupJson()
+        if (passcode.isBlank()) return plain
+        val key = deriveKeyBytes(passcode)
+        val input = plain.toByteArray(Charsets.UTF_8)
+        val out = ByteArray(input.size) { i -> (input[i].toInt() xor key[i % key.size].toInt()).toByte() }
+        val encoded = Base64.encodeToString(out, Base64.NO_WRAP)
+        return JSONObject().put("sdesk_encrypted", true).put("payload", encoded).toString()
+    }
+
+    private fun unwrapBackup(raw: String, passcode: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{")) error("Invalid backup file format.")
+        val probe = JSONObject(trimmed)
+        if (!probe.optBoolean("sdesk_encrypted", false)) return trimmed
+        if (passcode.isBlank()) error("This backup is passcode-protected. Enter passcode first.")
+        val key = deriveKeyBytes(passcode)
+        val enc = Base64.decode(probe.getString("payload"), Base64.NO_WRAP)
+        val out = ByteArray(enc.size) { i -> (enc[i].toInt() xor key[i % key.size].toInt()).toByte() }
+        return String(out, Charsets.UTF_8)
+    }
+
+    fun previewBackupDiff(raw: String, passcode: String = ""): Result<BackupDiffPreview> = runCatching {
+        val plain = unwrapBackup(raw, passcode)
+        val root = JSONObject(plain)
+        val qArr = runCatching { JSONArray(root.optString("queue", "[]")) }.getOrDefault(JSONArray())
+        val nArr = runCatching { JSONArray(root.optString("trickyNotes", "[]")) }.getOrDefault(JSONArray())
+        val mArr = runCatching { JSONArray(root.optString("mockHistory", "[]")) }.getOrDefault(JSONArray())
+        val hmObj = runCatching { JSONObject(root.optString("heatmap", "{}")) }.getOrDefault(JSONObject())
+        BackupDiffPreview(
+            version = root.optInt("version", 1),
+            queueCountCurrent = _queue.value.size,
+            queueCountIncoming = qArr.length(),
+            notesCountCurrent = _trickyNotes.value.size,
+            notesCountIncoming = nArr.length(),
+            mockCountCurrent = _mockHistory.value.size,
+            mockCountIncoming = mArr.length(),
+            daysTrackedIncoming = hmObj.length()
+        )
+    }
+
+    fun importBackupJson(raw: String, passcode: String = ""): Result<String> = runCatching {
+        val plain = unwrapBackup(raw, passcode)
+        importPlainBackup(plain)
+    }
+
+    fun exportStudyDeckSdesk(deckTitle: String): String {
+        val arr = JSONArray()
+        _trickyNotes.value.take(60).forEach { n ->
+            arr.put(JSONObject().put("tag", n.tag).put("text", n.text))
+        }
+        val qArr = JSONArray()
+        _queue.value.take(60).forEach { q ->
+            qArr.put(JSONObject()
+                .put("titleEn", q.titleEn)
+                .put("titleHi", q.titleHi)
+                .put("answerEn", q.answerEn)
+                .put("answerHi", q.answerHi)
+                .put("sourceTag", q.sourceTag))
+        }
+        return JSONObject()
+            .put("sdesk_deck", true)
+            .put("title", deckTitle.ifBlank { "ScholarDesk Study Deck" })
+            .put("notes", arr)
+            .put("cards", qArr)
+            .toString(2)
+    }
+
+    fun importStudyDeckSdesk(raw: String): Result<String> = runCatching {
+        val root = JSONObject(raw)
+        require(root.optBoolean("sdesk_deck", false)) { "Not a valid .sdesk deck file." }
+        val title = root.optString("title", "Shared Deck")
+        val nArr = root.optJSONArray("notes") ?: JSONArray()
+        var notesAdded = 0
+        for (i in 0 until nArr.length()) {
+            val o = nArr.optJSONObject(i) ?: continue
+            addTrickyNote(o.optString("tag", title), o.optString("text"))
+            notesAdded++
+        }
+        val cArr = root.optJSONArray("cards") ?: JSONArray()
+        var cardsAdded = 0
+        for (i in 0 until cArr.length()) {
+            val o = cArr.optJSONObject(i) ?: continue
+            addOrBumpMistake(
+                id = "sdesk_${System.currentTimeMillis()}_$i",
+                titleEn = o.optString("titleEn"),
+                titleHi = o.optString("titleHi"),
+                answerEn = o.optString("answerEn"),
+                answerHi = o.optString("answerHi"),
+                sourceTag = o.optString("sourceTag", title)
+            )
+            cardsAdded++
+        }
+        "Imported \"$title\": $cardsAdded cards & $notesAdded notes"
+    }
+
+    private fun importPlainBackup(raw: String): String {
         val root = JSONObject(raw)
         val g = root.optJSONObject("goals")
         if (g != null) {
@@ -278,6 +437,7 @@ class CetOfflineHubStore(private val context: Context) {
         if (root.has("catStats")) editor.putString("cat_stats_json", root.getString("catStats"))
         if (root.has("trickyNotes")) editor.putString("tricky_notes_json", root.getString("trickyNotes"))
         if (root.has("bookHighlights")) editor.putString("book_highlights_json", root.getString("bookHighlights"))
+        if (root.has("mockHistory")) editor.putString("mock_history_json", root.getString("mockHistory"))
         val pArr = root.optJSONArray("plannerDone")
         if (pArr != null) {
             val set = (0 until pArr.length()).mapNotNull { pArr.optString(it).takeIf(String::isNotBlank) }.toSet()
@@ -290,8 +450,9 @@ class CetOfflineHubStore(private val context: Context) {
         _categoryStats.value = loadCategoryStats()
         _trickyNotes.value = loadTrickyNotes()
         _bookHighlights.value = loadBookHighlights()
+        _mockHistory.value = loadMockHistory()
         ScholarDeskWidgetProvider.refreshAllWidgets(context)
-        "Restored ${_queue.value.size} SM-2 cards, ${_trickyNotes.value.size} notes & study stats"
+        return "Restored ${_queue.value.size} cards, ${_trickyNotes.value.size} notes & ${_mockHistory.value.size} mocks"
     }
 
     private fun saveQueue(list: List<Sm2QueueItem>) {
@@ -306,7 +467,10 @@ class CetOfflineHubStore(private val context: Context) {
                 .put("sourceTag", it.sourceTag)
                 .put("intervalDays", it.intervalDays)
                 .put("nextDueMillis", it.nextDueMillis)
-                .put("reviews", it.reviews))
+                .put("reviews", it.reviews)
+                .put("stabilityDays", it.stabilityDays)
+                .put("difficulty", it.difficulty)
+                .put("lapses", it.lapses))
         }
         prefs.edit().putString("sm2_queue_json", arr.toString()).apply()
         _queue.value = list
@@ -326,7 +490,55 @@ class CetOfflineHubStore(private val context: Context) {
                 sourceTag = o.optString("sourceTag"),
                 intervalDays = o.optInt("intervalDays", 1),
                 nextDueMillis = o.optLong("nextDueMillis", System.currentTimeMillis()),
-                reviews = o.optInt("reviews", 0)
+                reviews = o.optInt("reviews", 0),
+                stabilityDays = o.optDouble("stabilityDays", o.optInt("intervalDays", 1).toDouble()),
+                difficulty = o.optDouble("difficulty", 5.0),
+                lapses = o.optInt("lapses", 0)
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveMockHistory(list: List<MockHistoryRecord>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject()
+                .put("id", it.id)
+                .put("ts", it.timestamp)
+                .put("totalQ", it.totalQ)
+                .put("net", it.netMarks)
+                .put("max", it.maxMarks)
+                .put("c", it.correct)
+                .put("w", it.wrong)
+                .put("b", it.blank)
+                .put("e", it.skippedE)
+                .put("avgS", it.avgSecPerQ)
+                .put("rushed", it.rushedCount)
+                .put("slow", it.slowCount)
+                .put("cat", it.isCatMode))
+        }
+        prefs.edit().putString("mock_history_json", arr.toString()).apply()
+        _mockHistory.value = list
+    }
+
+    private fun loadMockHistory(): List<MockHistoryRecord> = runCatching {
+        val raw = prefs.getString("mock_history_json", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            MockHistoryRecord(
+                id = o.optString("id"),
+                timestamp = o.optLong("ts"),
+                totalQ = o.optInt("totalQ", 150),
+                netMarks = o.optDouble("net", 0.0),
+                maxMarks = o.optDouble("max", 300.0),
+                correct = o.optInt("c"),
+                wrong = o.optInt("w"),
+                blank = o.optInt("b"),
+                skippedE = o.optInt("e"),
+                avgSecPerQ = o.optDouble("avgS", 0.0),
+                rushedCount = o.optInt("rushed"),
+                slowCount = o.optInt("slow"),
+                isCatMode = o.optBoolean("cat", false)
             )
         }
     }.getOrDefault(emptyList())

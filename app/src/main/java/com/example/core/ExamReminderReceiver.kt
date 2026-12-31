@@ -14,11 +14,44 @@ import com.example.R
 
 const val EXAM_CHANNEL_ID = "scholardesk_exam_reminders"
 
+const val ACTION_FLASHCARD_SHOW = "com.example.ACTION_FLASHCARD_SHOW"
+const val ACTION_FLASHCARD_GOT_IT = "com.example.ACTION_FLASHCARD_GOT_IT"
+const val ACTION_FLASHCARD_FORGOT = "com.example.ACTION_FLASHCARD_FORGOT"
+
 class ExamReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val action = intent.action
+        val cardId = intent.getStringExtra("card_id")
+        val notifId = intent.getIntExtra("notif_id", (cardId ?: "exam").hashCode())
+
+        if (action == ACTION_FLASHCARD_GOT_IT || action == ACTION_FLASHCARD_FORGOT) {
+            if (!cardId.isNullOrBlank()) {
+                CetOfflineHubStore(context.applicationContext).reviewItem(
+                    id = cardId,
+                    remembered = action == ACTION_FLASHCARD_GOT_IT
+                )
+            }
+            manager.cancel(notifId)
+            return
+        }
+
+        if (action == ACTION_FLASHCARD_SHOW) {
+            val q = intent.getStringExtra("fc_q").orEmpty()
+            val a = intent.getStringExtra("fc_a").orEmpty()
+            ReminderScheduler.postFlashcardNotification(
+                context = context,
+                cardId = cardId.orEmpty(),
+                question = q,
+                answer = a,
+                revealAnswer = true,
+                notifId = notifId
+            )
+            return
+        }
+
         val title = intent.getStringExtra("exam_title") ?: "Upcoming Exam Milestone"
         val message = intent.getStringExtra("exam_message") ?: "Check your Exam Calendar in ScholarDesk."
-        val notifId = intent.getIntExtra("notif_id", title.hashCode())
 
         ensureChannel(context)
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -41,7 +74,6 @@ class ExamReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notifId, notification)
     }
 
@@ -112,5 +144,57 @@ object ReminderScheduler {
         ) ?: return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(pending)
+    }
+
+    fun postFlashcardNotification(
+        context: Context,
+        cardId: String,
+        question: String,
+        answer: String,
+        revealAnswer: Boolean = false,
+        notifId: Int = cardId.hashCode()
+    ) {
+        ExamReminderReceiver.ensureChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val builder = NotificationCompat.Builder(context, EXAM_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(if (revealAnswer) "Answer • ScholarDesk Card" else "Quick Flashcard • ScholarDesk")
+            .setContentText(if (revealAnswer) answer else question)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (revealAnswer) "Q: $question\n\nA: $answer" else question))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+
+        if (!revealAnswer) {
+            val showIntent = Intent(context, ExamReminderReceiver::class.java).apply {
+                action = ACTION_FLASHCARD_SHOW
+                putExtra("card_id", cardId)
+                putExtra("fc_q", question)
+                putExtra("fc_a", answer)
+                putExtra("notif_id", notifId)
+            }
+            val showPi = PendingIntent.getBroadcast(context, notifId + 1, showIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(0, "Show Answer", showPi)
+        } else {
+            val gotIntent = Intent(context, ExamReminderReceiver::class.java).apply {
+                action = ACTION_FLASHCARD_GOT_IT
+                putExtra("card_id", cardId)
+                putExtra("notif_id", notifId)
+            }
+            val forgotIntent = Intent(context, ExamReminderReceiver::class.java).apply {
+                action = ACTION_FLASHCARD_FORGOT
+                putExtra("card_id", cardId)
+                putExtra("notif_id", notifId)
+            }
+            val gotPi = PendingIntent.getBroadcast(context, notifId + 2, gotIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val forgotPi = PendingIntent.getBroadcast(context, notifId + 3, forgotIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(0, "Forgot (1d)", forgotPi)
+            builder.addAction(0, "Got It", gotPi)
+        }
+        try {
+            manager.notify(notifId, builder.build())
+        } catch (_: SecurityException) {
+            // Ignored if POST_NOTIFICATIONS is revoked at runtime
+        }
     }
 }

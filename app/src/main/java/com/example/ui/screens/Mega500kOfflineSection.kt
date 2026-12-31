@@ -99,8 +99,8 @@ fun Mega500kOfflineSection(
         }
         DocumentExporter.exportPdfAndShare(
             context,
-            "ScholarDesk 525K Bank — ${selectedSubject?.label ?: "All"} (Page ${pageIndex + 1})",
-            "Offline Hybrid Study Sheet (${displayed.size} items)",
+            "ScholarDesk 9M+ Bank — ${selectedSubject?.label ?: "All"} (Page ${pageIndex + 1})",
+            "Offline Hybrid Study Sheet (${displayed.size} of ${String.format(java.util.Locale.US, "%,d", Mega500kOfflineBankEngine.countFor(selectedSubject))} items)",
             body
         ).onFailure { onShowMessage("PDF export failed: ${it.localizedMessage}") }
     }
@@ -119,9 +119,9 @@ fun Mega500kOfflineSection(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("MEGA OFFLINE STUDY BANK", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("${String.format("%,d", Mega500kOfflineBankEngine.totalCount)} Offline Items Across 15 Subjects", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Zero-bloat hybrid offline engine combining ScholarDesk's curated syllabus facts with exact algorithmic Maths, Science, CS/PGDCA, Reasoning, Land/Metric Units & bilingual drill generators.", style = MaterialTheme.typography.bodySmall)
+                        Text("MEGA OFFLINE STUDY BANK • 9M+", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("${String.format(java.util.Locale.US, "%,d", Mega500kOfflineBankEngine.totalCount)} Offline Items Across ${MegaSubject.entries.size} Subjects", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Zero-bloat hybrid offline engine combining ScholarDesk's curated RSSB CET, VGU PGDCA, VMOU BLIS, NCERT & World GK facts with exact algorithmic Maths, Science, CS, Reasoning, DDC/MARC & unit drill generators.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -131,14 +131,16 @@ fun Mega500kOfflineSection(
                     FilterChip(
                         selected = selectedSubject == null,
                         onClick = { selectedSubject = null; pageIndex = 0 },
-                        label = { Text("All (525K)") },
+                        label = { Text("All (9.05M)") },
                         modifier = Modifier.testTag("mega_sub_all")
                     )
                     MegaSubject.entries.forEach { s ->
+                        val shortCount = if (s.count >= 1_000_000) String.format(java.util.Locale.US, "%.2fM", s.count / 1_000_000.0).trimEnd('0').trimEnd('.') + "M"
+                        else "${s.count / 1000}K"
                         FilterChip(
                             selected = selectedSubject == s,
                             onClick = { selectedSubject = s; pageIndex = 0 },
-                            label = { Text("${s.label} (${s.count / 1000}K)") }
+                            label = { Text("${s.label} ($shortCount)") }
                         )
                     }
                 }
