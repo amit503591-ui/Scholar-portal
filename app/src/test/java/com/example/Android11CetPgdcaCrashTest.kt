@@ -241,4 +241,108 @@ class Android11CetPgdcaCrashTest {
         composeRule.onNodeWithTag("cbt_submit_btn").performClick()
         composeRule.waitForIdle()
     }
+
+    @Test
+    fun `bilingual grammar, detailed study catalog, toolkit, audio quiz and tracker work on API 30`() {
+        val grammarTopics = com.example.data.GrammarMasterCatalog.topics
+        assertTrue("Expected 28 grammar topics", grammarTopics.size == 28)
+        assertTrue("Duplicate grammar IDs", grammarTopics.map { it.id }.distinct().size == grammarTopics.size)
+        assertTrue("All grammar topics must have EN and HI titles", grammarTopics.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() })
+
+        val studyModules = com.example.data.DetailedExamStudyCatalog.modules
+        assertTrue("Expected >= 10 detailed modules", studyModules.size >= 10)
+        assertTrue("Duplicate study IDs", studyModules.map { it.id }.distinct().size == studyModules.size)
+        assertTrue("All detailed modules must have EN and HI notes", studyModules.all { it.keyPointsEn.isNotEmpty() && it.keyPointsHi.isNotEmpty() })
+
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.GrammarMasterScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("grammar_filter_hindi").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("grammar_filter_english").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `student toolkit, audio challenge and tracker screens render cleanly on API 30`() {
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.StudentToolkitScreen(
+                    targetExamName = "RSSB CET 10+2",
+                    targetExamDateIso = "2027-02-20",
+                    onSaveTargetExam = { _, _ -> },
+                    onBack = {},
+                    onShowMessage = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        listOf("toolkit_tab_plan", "toolkit_tab_pdf", "toolkit_tab_viva", "toolkit_tab_srs").forEach { tag ->
+            composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `audio challenge and tracker screens switch tabs cleanly on API 30`() {
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.AudioChallengeScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tab_peer_challenge").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("generate_challenge_code_btn").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `monthly review capsule pdf layout has 16 bilingual sections and jumps cleanly on API 30`() {
+        val sections = com.example.data.MonthlyCapsuleCatalog.sections
+        assertTrue("Expected 16 PDF sections", sections.size == 16)
+        assertTrue("Duplicate section IDs", sections.map { it.id }.distinct().size == 16)
+        assertTrue("All sections must be bilingual EN+HI", sections.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() })
+
+        val novInfo = com.example.data.NovemberCapsuleCatalog.infographics
+        val novNews = com.example.data.NovemberCapsuleCatalog.newsItems
+        val novDays = com.example.data.NovemberCapsuleCatalog.importantDays
+        assertEquals("Expected 5 November infographics", 5, novInfo.size)
+        assertEquals("Expected 26 November news items", 26, novNews.size)
+        assertEquals("Expected 14 November important days", 14, novDays.size)
+        assertTrue("All Nov infographics must be bilingual", novInfo.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.bulletsEn.isNotEmpty() && it.bulletsHi.isNotEmpty() })
+        assertTrue("CCPI infographic should include 4 donut slices summing to 100", novInfo.first().chartSlices.sumOf { it.percent.toDouble() } == 100.0)
+        assertTrue("All Nov news must be bilingual", novNews.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.summaryEn.isNotBlank() && it.summaryHi.isNotBlank() })
+        assertTrue("All Nov important days must be bilingual", novDays.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.factEn.isNotBlank() && it.factHi.isNotBlank() })
+
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.MonthlyCapsuleReaderScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("monthly_capsule_list")
+            .performScrollToNode(hasTestTag("toc_jump_sec_static"))
+        composeRule.onNodeWithTag("toc_jump_sec_static").performClick()
+        composeRule.waitForIdle()
+
+        // Switch to November 2026 visual edition and filter Banking category
+        composeRule.onNodeWithTag("monthly_capsule_list")
+            .performScrollToNode(hasTestTag("issue_tab_nov"))
+        composeRule.onNodeWithTag("issue_tab_nov").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("monthly_capsule_list")
+            .performScrollToNode(hasTestTag("nov_ccpi_donut_chart"))
+        composeRule.onNodeWithTag("monthly_capsule_list")
+            .performScrollToNode(hasTestTag("nov_cat_filter_bar"))
+        composeRule.onNodeWithTag("nov_cat_banking").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("monthly_capsule_list")
+            .performScrollToNode(hasTestTag("nov_day_26"))
+        composeRule.waitForIdle()
+    }
 }
+

@@ -72,23 +72,45 @@ class ScholarDeskWidgetProvider : AppWidgetProvider() {
             val hubPrefs = context.getSharedPreferences("cet_offline_hub_store", Context.MODE_PRIVATE)
             val todayDone = hubPrefs.getInt("today_qa_done", 0)
             val dailyGoal = hubPrefs.getInt("daily_qa_goal", 50)
-            val dueCount = runCatching {
+            val streakDays = hubPrefs.getInt("study_streak_days", 0)
+            val toolkitPrefs = context.getSharedPreferences("scholar_student_toolkit", Context.MODE_PRIVATE)
+            val toolkitDue = runCatching {
+                val arr = org.json.JSONArray(toolkitPrefs.getString("srs_queue_json", "[]") ?: "[]")
+                val now = System.currentTimeMillis()
+                (0 until arr.length()).count { i ->
+                    (arr.optJSONObject(i)?.optLong("dueMillis", now) ?: now) <= now
+                }
+            }.getOrDefault(0)
+            val hubDue = runCatching {
                 val arr = org.json.JSONArray(hubPrefs.getString("sm2_queue_json", "[]") ?: "[]")
                 val now = System.currentTimeMillis()
                 (0 until arr.length()).count { i ->
                     (arr.optJSONObject(i)?.optLong("nextDueMillis", now) ?: now) <= now
                 }
             }.getOrDefault(0)
+            val dueCount = toolkitDue + hubDue
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+            val slot = (dayOfYear + (System.currentTimeMillis() / (1000L * 60 * 60 * 4)).toInt())
+            val showGk = (slot % 2 == 0)
+            val oneLiners = com.example.data.CurrentAffairsOneLinerCatalog.items
             val allTopics = ExamFactsCatalog.allTopics
-            val topic = allTopics.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
-            val fact = topic?.facts?.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
-                ?: "Open ScholarDesk for today's study target."
+            val topicTitle: String
+            val factText: String
+            if (showGk && oneLiners.isNotEmpty()) {
+                val gk = oneLiners[dayOfYear % oneLiners.size]
+                topicTitle = "GK • ${gk.category} • ${streakDays}d streak"
+                factText = "${gk.question} — ${gk.answer}"
+            } else {
+                val topic = allTopics.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+                topicTitle = "Today $todayDone/$dailyGoal • ${topic?.topic ?: "Daily Study"}"
+                factText = topic?.facts?.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+                    ?: "Open ScholarDesk for today's study target."
+            }
 
             views.setTextViewText(R.id.widget_countdown, "$countdownText • $dueCount due")
-            views.setTextViewText(R.id.widget_topic, "Today $todayDone/$dailyGoal • ${topic?.topic ?: "Daily Study"}")
-            views.setTextViewText(R.id.widget_fact, fact)
+            views.setTextViewText(R.id.widget_topic, topicTitle)
+            views.setTextViewText(R.id.widget_fact, factText)
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

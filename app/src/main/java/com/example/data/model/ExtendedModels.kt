@@ -30,7 +30,13 @@ enum class ActiveToolOverlay {
     VMOU_BLIS_HUB,
     SYLLABUS_CAPSULES,
     SUBJECT_EBOOKS,
-    TEST_SERIES
+    TEST_SERIES,
+    DETAILED_STUDY_LIBRARY,
+    STUDENT_TOOLKIT,
+    AUDIO_AND_CHALLENGE,
+    TRACKER_AND_DOUBTS,
+    GRAMMAR_MASTER,
+    MONTHLY_CAPSULE_PDF
 }
 
 val MISTAKE_ERROR_TAGS = listOf("Concept Gap", "Silly Mistake", "Guessed", "Time Pressure")

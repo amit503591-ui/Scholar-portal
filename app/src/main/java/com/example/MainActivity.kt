@@ -93,11 +93,17 @@ import com.example.ui.screens.PastPapersScreen
 import com.example.ui.screens.PowerHubScreen
 import com.example.ui.screens.RevisionPlannerScreen
 import com.example.ui.screens.StudyGroupsScreen
+import com.example.ui.screens.AudioChallengeScreen
+import com.example.ui.screens.DetailedStudyLibraryScreen
+import com.example.ui.screens.GrammarMasterScreen
+import com.example.ui.screens.MonthlyCapsuleReaderScreen
+import com.example.ui.screens.StudentToolkitScreen
 import com.example.ui.screens.SubjectEbooksScreen
 import com.example.ui.screens.SubjectFactsScreen
 import com.example.ui.screens.SubjectTestSeriesScreen
 import com.example.ui.screens.SyllabusCapsulesScreen
 import com.example.ui.screens.SyllabusTrackerScreen
+import com.example.ui.screens.TrackerAndDoubtsScreen
 import com.example.ui.screens.TutorScreen
 import com.example.ui.screens.TypingTrainerScreen
 import com.example.data.ReadingSource
@@ -499,7 +505,6 @@ private fun ScholarDeskApp(
                                         snackbarHostState.showSnackbar("Exam countdown updated")
                                     }
                                 },
-                                onOpenUpdateDialog = { showUpdateDialog = true },
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
@@ -564,6 +569,38 @@ private fun ScholarDeskApp(
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
+                            ActiveToolOverlay.DETAILED_STUDY_LIBRARY -> DetailedStudyLibraryScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.STUDENT_TOOLKIT -> StudentToolkitScreen(
+                                targetExamName = targetExamName,
+                                targetExamDateIso = targetExamDateIso,
+                                onSaveTargetExam = { name, date ->
+                                    scope.launch {
+                                        prefsStore.setTargetExamCountdown(name, date)
+                                        snackbarHostState.showSnackbar("Exam target saved & widget updated")
+                                    }
+                                },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.AUDIO_AND_CHALLENGE -> AudioChallengeScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.TRACKER_AND_DOUBTS -> TrackerAndDoubtsScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.GRAMMAR_MASTER -> GrammarMasterScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.MONTHLY_CAPSULE_PDF -> MonthlyCapsuleReaderScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
                         }
                     } else when (currentTab) {
                         MainTab.HOME -> HomeScreen(
@@ -610,8 +647,7 @@ private fun ScholarDeskApp(
                             onOpenSignIn = onRequestSignIn,
                             onOpenToolOverlay = { activeOverlay = it },
                             targetExamName = targetExamName,
-                            targetExamDateIso = targetExamDateIso,
-                            onCheckUpdates = { showUpdateDialog = true }
+                            targetExamDateIso = targetExamDateIso
                         )
 
                         MainTab.TUTOR -> TutorScreen(

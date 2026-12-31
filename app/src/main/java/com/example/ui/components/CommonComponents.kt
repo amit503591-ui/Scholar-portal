@@ -422,7 +422,7 @@ fun SettingsBottomSheet(
                 }
             }
 
-            if (onCheckUpdates != null) {
+            run {
                 val settingsContext = androidx.compose.ui.platform.LocalContext.current
                 val apkVersion = remember(settingsContext) {
                     com.example.core.GitHubAppUpdater.installedVersionName(settingsContext)
@@ -431,27 +431,51 @@ fun SettingsBottomSheet(
                     com.example.core.GitHubAppUpdater.installedVersionCode(settingsContext)
                 }
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "App Version: v$apkVersion (Build $apkBuild) • Matches installed APK",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onCheckUpdates()
-                    },
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("settings_check_updates_btn")
+                        .testTag("settings_app_version_card")
                 ) {
-                    Text("Check for App Updates (GitHub)")
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "App Version",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "v$apkVersion (Build $apkBuild)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = "Matches your installed ScholarDesk APK release.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        )
+                        if (onCheckUpdates != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onCheckUpdates()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_check_updates_btn")
+                            ) {
+                                Text("Check for App Updates (GitHub)")
+                            }
+                        }
+                    }
                 }
             }
 

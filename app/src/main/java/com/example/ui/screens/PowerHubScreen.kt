@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -166,7 +165,6 @@ fun PowerHubScreen(
     targetExamName: String,
     targetExamDateIso: String,
     onSaveTargetExam: (String, String) -> Unit,
-    onOpenUpdateDialog: () -> Unit,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -188,11 +186,6 @@ fun PowerHubScreen(
                     IconButton(onClick = onBack, modifier = Modifier.testTag("power_hub_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                },
-                actions = {
-                    IconButton(onClick = onOpenUpdateDialog, modifier = Modifier.testTag("power_hub_check_updates")) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = "Check GitHub updates")
-                    }
                 }
             )
         }
@@ -211,8 +204,7 @@ fun PowerHubScreen(
                 2 -> StrategyAndCountdownTab(
                     targetExamName = targetExamName,
                     targetExamDateIso = targetExamDateIso,
-                    onSaveTargetExam = onSaveTargetExam,
-                    onOpenUpdateDialog = onOpenUpdateDialog
+                    onSaveTargetExam = onSaveTargetExam
                 )
                 3 -> BookmarksTab(
                     bookmarkedIds = bookmarkedIds,
@@ -536,8 +528,7 @@ private fun MapQuizTab() {
 private fun StrategyAndCountdownTab(
     targetExamName: String,
     targetExamDateIso: String,
-    onSaveTargetExam: (String, String) -> Unit,
-    onOpenUpdateDialog: () -> Unit
+    onSaveTargetExam: (String, String) -> Unit
 ) {
     var penaltyMode by remember { mutableStateOf("1/3 (RSSB/RRB/UPSC)") }
     var attempted by remember { mutableFloatStateOf(80f) }
@@ -641,17 +632,6 @@ private fun StrategyAndCountdownTab(
                         Text("Save Countdown")
                     }
                 }
-            }
-        }
-
-        item {
-            OutlinedButton(
-                onClick = onOpenUpdateDialog,
-                modifier = Modifier.fillMaxWidth().testTag("strategy_check_updates_btn")
-            ) {
-                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Check for App Updates (GitHub)")
             }
         }
     }
