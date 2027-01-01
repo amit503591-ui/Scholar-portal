@@ -29,12 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.core.PrintableSheetExporter
+import com.example.core.ScholarFeatureStore
+import com.example.core.WrongAnswerRecord
 import com.example.core.rememberStudyAudioPlayer
 import com.example.data.CapsuleNewsCategory
 import com.example.data.CapsuleTable
 import com.example.data.MonthlyCapsuleCatalog
 import com.example.data.MonthlyCapsuleSection
 import com.example.data.NovemberCapsuleCatalog
+import com.example.data.SmartRevisionCatalogs
 import kotlinx.coroutines.launch
 
 private enum class CapsuleIssue(val label: String) {
@@ -46,7 +49,8 @@ private enum class CapsuleIssue(val label: String) {
 @Composable
 fun MonthlyCapsuleReaderScreen(
     onBack: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    featureStore: ScholarFeatureStore? = null
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -58,6 +62,7 @@ fun MonthlyCapsuleReaderScreen(
     var search by remember { mutableStateOf("") }
     var activeSectionFilter by remember { mutableStateOf<String?>(null) }
     var selectedNovCategory by remember { mutableStateOf(CapsuleNewsCategory.ALL) }
+    var showCapsuleQuizDialog by remember { mutableStateOf(false) }
 
     val filteredSections = remember(search, activeSectionFilter) {
         val q = search.trim().lowercase()
@@ -148,6 +153,12 @@ fun MonthlyCapsuleReaderScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showCapsuleQuizDialog = true },
+                        modifier = Modifier.testTag("capsule_reader_quiz_btn")
+                    ) {
+                        Icon(Icons.Rounded.Quiz, contentDescription = "Quiz on this issue")
+                    }
                     IconButton(
                         onClick = {
                             if (selectedIssue == CapsuleIssue.AUGUST_2026) {
@@ -540,6 +551,91 @@ fun MonthlyCapsuleReaderScreen(
                 }
             }
         }
+    }
+
+    if (showCapsuleQuizDialog) {
+        val quizSet = if (selectedIssue == CapsuleIssue.AUGUST_2026) SmartRevisionCatalogs.aug2026Quiz else SmartRevisionCatalogs.nov2026Quiz
+        val picked = remember(selectedIssue) { mutableStateMapOf<String, Int>() }
+        var submitted by remember(selectedIssue) { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showCapsuleQuizDialog = false },
+            title = {
+                Text("${selectedIssue.label} Recall Quiz (${quizSet.size} MCQs)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(quizSet, key = { it.id }) { q ->
+                        val sel = picked[q.id]
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(q.questionEn, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text(q.questionHi, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            q.options.forEachIndexed { oIdx, opt ->
+                                val bg = when {
+                                    submitted && oIdx == q.correctIndex -> MaterialTheme.colorScheme.primaryContainer
+                                    submitted && sel == oIdx && oIdx != q.correctIndex -> MaterialTheme.colorScheme.errorContainer
+                                    sel == oIdx -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 40.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(bg)
+                                        .clickable(enabled = !submitted) { picked[q.id] = oIdx }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${listOf("A", "B", "C", "D")[oIdx]}. $opt", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            if (submitted) {
+                                Text("✔ ${q.explanationEn}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (!submitted) {
+                    Button(onClick = {
+                        submitted = true
+                        var right = 0
+                        quizSet.forEach { q ->
+                            val p = picked[q.id]
+                            if (p == q.correctIndex) right++
+                            else if (p != null && featureStore != null) {
+                                featureStore.recordWrongAnswer(
+                                    WrongAnswerRecord(
+                                        id = q.id,
+                                        source = selectedIssue.label,
+                                        questionEn = q.questionEn,
+                                        questionHi = q.questionHi,
+                                        options = q.options,
+                                        correctIndex = q.correctIndex,
+                                        explanationEn = q.explanationEn,
+                                        explanationHi = q.explanationHi
+                                    )
+                                )
+                            }
+                        }
+                        onShowMessage("Capsule Quiz Score: $right / ${quizSet.size}")
+                    }) { Text("Grade Quiz") }
+                } else {
+                    TextButton(onClick = { showCapsuleQuizDialog = false }) { Text("Done") }
+                }
+            },
+            dismissButton = {
+                if (!submitted) {
+                    TextButton(onClick = { showCapsuleQuizDialog = false }) { Text("Close") }
+                }
+            }
+        )
     }
 }
 

@@ -91,21 +91,35 @@ class ScholarDeskWidgetProvider : AppWidgetProvider() {
             val dueCount = toolkitDue + hubDue
 
             val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-            val slot = (dayOfYear + (System.currentTimeMillis() / (1000L * 60 * 60 * 4)).toInt())
-            val showGk = (slot % 2 == 0)
+            val slot = (dayOfYear + (System.currentTimeMillis() / (1000L * 60 * 60 * 4)).toInt()) % 3
             val oneLiners = com.example.data.CurrentAffairsOneLinerCatalog.items
+            val vocabCards = com.example.data.BilingualVocabCatalog.cards
+            val dailyItems = com.example.data.DailyNewsCatalog.baselineItems()
             val allTopics = ExamFactsCatalog.allTopics
             val topicTitle: String
             val factText: String
-            if (showGk && oneLiners.isNotEmpty()) {
-                val gk = oneLiners[dayOfYear % oneLiners.size]
-                topicTitle = "GK • ${gk.category} • ${streakDays}d streak"
-                factText = "${gk.question} — ${gk.answer}"
-            } else {
-                val topic = allTopics.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
-                topicTitle = "Today $todayDone/$dailyGoal • ${topic?.topic ?: "Daily Study"}"
-                factText = topic?.facts?.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
-                    ?: "Open ScholarDesk for today's study target."
+            when {
+                slot == 0 && vocabCards.isNotEmpty() -> {
+                    val v = vocabCards[dayOfYear % vocabCards.size]
+                    topicTitle = "Word of the Day • ${streakDays}d streak"
+                    factText = "${v.frontEn} (${v.frontHi}) — ${v.meaningEn}"
+                }
+                slot == 1 && dailyItems.isNotEmpty() -> {
+                    val d = dailyItems[dayOfYear % dailyItems.size]
+                    topicTitle = "Daily News • ${d.category.labelEn}"
+                    factText = "${d.titleEn} — ${d.keyFact}"
+                }
+                oneLiners.isNotEmpty() -> {
+                    val gk = oneLiners[dayOfYear % oneLiners.size]
+                    topicTitle = "GK • ${gk.category} • $todayDone/$dailyGoal"
+                    factText = "${gk.question} — ${gk.answer}"
+                }
+                else -> {
+                    val topic = allTopics.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+                    topicTitle = "Today $todayDone/$dailyGoal • ${topic?.topic ?: "Daily Study"}"
+                    factText = topic?.facts?.takeIf { it.isNotEmpty() }?.let { it[dayOfYear % it.size] }
+                        ?: "Open ScholarDesk for today's study target."
+                }
             }
 
             views.setTextViewText(R.id.widget_countdown, "$countdownText • $dueCount due")

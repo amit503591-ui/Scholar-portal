@@ -71,6 +71,8 @@ import com.example.data.model.MainTab
 import com.example.data.model.PrepSubTab
 import com.example.data.model.computeStreakDays
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.FloatingTranslatorPill
+import com.example.ui.components.GlobalTranslatorBottomSheet
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
@@ -93,15 +95,38 @@ import com.example.ui.screens.PastPapersScreen
 import com.example.ui.screens.PowerHubScreen
 import com.example.ui.screens.RevisionPlannerScreen
 import com.example.ui.screens.StudyGroupsScreen
+import com.example.core.ScholarFeatureStore
+import com.example.core.ScholarPlusStore
 import com.example.ui.screens.AudioChallengeScreen
+import com.example.ui.screens.BilingualVocabScreen
+import com.example.ui.screens.DailyNewsScreen
 import com.example.ui.screens.DetailedStudyLibraryScreen
+import com.example.ui.screens.ExamWatchlistScreen
+import com.example.ui.screens.FreeJobAlertScreen
+import com.example.ui.screens.FullCetMockScreen
+import com.example.ui.screens.GeneralComputerScreen
+import com.example.ui.screens.GeneralScienceScreen
+import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.GrammarMasterScreen
+import com.example.ui.screens.IndiaStaticGkScreen
+import com.example.ui.screens.LiveBankersAddaScreen
 import com.example.ui.screens.MonthlyCapsuleReaderScreen
+import com.example.ui.screens.NewsTimelineCompareScreen
+import com.example.ui.screens.PracticeArcadeScreen
+import com.example.ui.screens.RajasthanDistrictExplorerScreen
+import com.example.ui.screens.RajasthanGkMasterScreen
+import com.example.ui.screens.RevisionRemindersScreen
+import com.example.ui.screens.RssbCetGrad2026Screen
+import com.example.ui.screens.SmartRevisionScreen
 import com.example.ui.screens.StudentToolkitScreen
+import com.example.ui.screens.StudyMasteryScreen
 import com.example.ui.screens.SubjectEbooksScreen
 import com.example.ui.screens.SubjectFactsScreen
 import com.example.ui.screens.SubjectTestSeriesScreen
 import com.example.ui.screens.SyllabusCapsulesScreen
+import com.example.ui.screens.TheHinduNewsScreen
+import com.example.ui.screens.TypingStenoScreen
+import com.example.ui.screens.WeakTopicRadarScreen
 import com.example.ui.screens.SyllabusTrackerScreen
 import com.example.ui.screens.TrackerAndDoubtsScreen
 import com.example.ui.screens.TutorScreen
@@ -247,6 +272,8 @@ private fun ScholarDeskApp(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val featureStore = remember(context) { ScholarFeatureStore(context) }
+    val plusStore = remember(context) { ScholarPlusStore(context) }
 
     val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
     val studentName by prefsStore.studentNameFlow.collectAsStateWithLifecycle(initialValue = "")
@@ -282,6 +309,7 @@ private fun ScholarDeskApp(
     var readingReturnOverlay by remember { mutableStateOf<ActiveToolOverlay?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showTranslator by remember { mutableStateOf(false) }
 
     val openReadingMode: (ReadingSource, String?, ActiveToolOverlay?) -> Unit = { src, chId, returnTo ->
         readingSource = src
@@ -598,6 +626,115 @@ private fun ScholarDeskApp(
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                             ActiveToolOverlay.MONTHLY_CAPSULE_PDF -> MonthlyCapsuleReaderScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.RSSB_CET_GRAD_2026 -> RssbCetGrad2026Screen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.LIVE_BANKERSADDA_CA -> LiveBankersAddaScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.PRACTICE_ARCADE -> PracticeArcadeScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.SMART_REVISION -> SmartRevisionScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.STUDY_MASTERY -> StudyMasteryScreen(
+                                featureStore = featureStore,
+                                onOpenCetGrad2026 = { activeOverlay = ActiveToolOverlay.RSSB_CET_GRAD_2026 },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.VOCAB_HUB -> BilingualVocabScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.RAJASTHAN_GK_HUB -> RajasthanGkMasterScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.DAILY_NEWS_HUB -> DailyNewsScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.THE_HINDU_NEWS -> TheHinduNewsScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.FREE_JOB_ALERT -> FreeJobAlertScreen(
+                                plusStore = plusStore,
+                                onOpenWatchlist = { activeOverlay = ActiveToolOverlay.EXAM_WATCHLIST },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.GLOBAL_SEARCH -> GlobalSearchScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onNavigate = { target -> activeOverlay = target },
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.FULL_CET_MOCK -> FullCetMockScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.RAJASTHAN_DISTRICTS -> RajasthanDistrictExplorerScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.TIMELINE_COMPARE -> NewsTimelineCompareScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.TYPING_STENO -> TypingStenoScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.EXAM_WATCHLIST -> ExamWatchlistScreen(
+                                plusStore = plusStore,
+                                onOpenFreeJobAlert = { activeOverlay = ActiveToolOverlay.FREE_JOB_ALERT },
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.INSIGHTS_RADAR -> WeakTopicRadarScreen(
+                                plusStore = plusStore,
+                                onOpenCetSyllabus = { activeOverlay = ActiveToolOverlay.RSSB_CET_GRAD_2026 },
+                                onOpenPracticeArcade = { activeOverlay = ActiveToolOverlay.PRACTICE_ARCADE },
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.REVISION_REMINDERS -> RevisionRemindersScreen(
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.INDIA_STATIC_GK -> IndiaStaticGkScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.GENERAL_SCIENCE -> GeneralScienceScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.GENERAL_COMPUTER -> GeneralComputerScreen(
+                                featureStore = featureStore,
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
@@ -716,6 +853,20 @@ private fun ScholarDeskApp(
                 }
             }
         }
+        FloatingTranslatorPill(
+            maxWidthDp = maxWidth.value,
+            maxHeightDp = maxHeight.value,
+            onClick = { showTranslator = true }
+        )
+    }
+
+    if (showTranslator) {
+        GlobalTranslatorBottomSheet(
+            isOnline = isOnline,
+            featureStore = featureStore,
+            onDismiss = { showTranslator = false },
+            onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+        )
     }
 
     val contextForBackup = androidx.compose.ui.platform.LocalContext.current

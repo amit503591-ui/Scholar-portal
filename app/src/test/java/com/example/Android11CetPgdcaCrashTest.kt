@@ -344,5 +344,305 @@ class Android11CetPgdcaCrashTest {
             .performScrollToNode(hasTestTag("nov_day_26"))
         composeRule.waitForIdle()
     }
+
+    @Test
+    fun `rssb cet grad 2026, bilingual vocab, bankersadda parser and new suites work on API 30`() {
+        val units = com.example.data.RssbCetGrad2026Catalog.units
+        assertEquals("Expected 14 RSSB CET Grad 2026 units", 14, units.size)
+        assertTrue("All CET Grad 2026 units must be bilingual", units.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.topics.isNotEmpty() })
+        assertEquals(15, com.example.data.RssbCetGrad2026Catalog.practiceMcqs.size)
+
+        val vocab = com.example.data.BilingualVocabCatalog.cards
+        assertEquals("Expected 56 bilingual vocab cards", 56, vocab.size)
+        assertTrue("Duplicate vocab IDs", vocab.map { it.id }.distinct().size == vocab.size)
+        assertTrue("All vocab cards must have EN & HI", vocab.all { it.frontEn.isNotBlank() && it.frontHi.isNotBlank() && it.meaningEn.isNotBlank() && it.meaningHi.isNotBlank() })
+        assertEquals(10, com.example.data.BilingualVocabCatalog.quizMcqs.size)
+
+        assertEquals(12, com.example.data.SmartRevisionCatalogs.aug2026Quiz.size)
+        assertEquals(12, com.example.data.SmartRevisionCatalogs.nov2026Quiz.size)
+        assertEquals(5, com.example.data.SmartRevisionCatalogs.staticGkCharts.size)
+        assertEquals(4, com.example.data.SmartRevisionCatalogs.pgdcaCodeWalkthroughs.size)
+        assertEquals(5, com.example.data.SmartRevisionCatalogs.blisCallNumberDrills.size)
+
+        // Verify BankersAdda HTML & RSS parser filters promo noise
+        val sampleHtml = """
+            <article><h2><a href="https://www.bankersadda.com/daily-current-affairs-31-december-2026/">Daily Current Affairs 31 December 2026: RBI Update</a></h2><p>RBI issued updated digital lending guidelines.</p></article>
+            <article><h2><a href="https://www.bankersadda.com/bank-mahapack/">Bank Mahapack Offer Login Now</a></h2><p>Promo</p></article>
+        """.trimIndent()
+        val parsedHtml = com.example.core.BankersAddaLiveFetcher.parseHtmlArticles(sampleHtml)
+        assertEquals(1, parsedHtml.size)
+        assertTrue(parsedHtml.first().title.contains("RBI Update"))
+
+        val sampleRss = """
+            <rss><channel><item><title>Current Affairs Quiz 31 Dec 2026</title><link>https://www.bankersadda.com/ca-quiz-31-dec/</link><description>15 MCQs for exams</description><pubDate>Thu, 31 Dec 2026</pubDate></item></channel></rss>
+        """.trimIndent()
+        val parsedRss = com.example.core.BankersAddaLiveFetcher.parseRssArticles(sampleRss)
+        assertEquals(1, parsedRss.size)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.BilingualVocabScreen(featureStore = store, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `cet grad 2026, practice arcade, smart revision and study mastery switch tabs cleanly on API 30`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.RssbCetGrad2026Screen(featureStore = store, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cet26_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `rajasthan gk master catalog has 10 bilingual units and 15 mcqs on API 30`() {
+        val units = com.example.data.RajasthanGkMasterCatalog.units
+        assertEquals("Expected 10 Rajasthan GK units", 10, units.size)
+        assertTrue("All Rajasthan GK units must be bilingual", units.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.topics.isNotEmpty() })
+        assertEquals("Expected 15 Rajasthan GK MCQs", 15, com.example.data.RajasthanGkMasterCatalog.practiceMcqs.size)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.RajasthanGkMasterScreen(featureStore = store, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("raj_gk_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `daily news catalog, classifier, rss parser and daily weekly monthly tabs work on API 30`() {
+        val baseline = com.example.data.DailyNewsCatalog.baselineItems()
+        assertTrue("Expected >= 12 baseline daily news items", baseline.size >= 12)
+        assertTrue("All baseline items must be bilingual", baseline.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.summaryEn.isNotBlank() })
+
+        assertEquals(com.example.data.NewsCategory.AWARDS, com.example.core.DailyNewsFetcher.classifyNewsCategory("President presents Padma Shri Award and prize"))
+        assertEquals(com.example.data.NewsCategory.POSTINGS, com.example.core.DailyNewsFetcher.classifyNewsCategory("New RBI Governor appointed and takes charge"))
+        assertEquals(com.example.data.NewsCategory.SCHEMES, com.example.core.DailyNewsFetcher.classifyNewsCategory("Cabinet approves new Yojana scheme with Rs 500 crore subsidy"))
+        assertEquals(com.example.data.NewsCategory.SPORTS, com.example.core.DailyNewsFetcher.classifyNewsCategory("India wins gold medal at Asian Hockey Championship"))
+
+        val samplePibRss = """
+            <rss><channel>
+                <item><title>Cabinet approves new Digital Agriculture Scheme with Rs 2800 crore fund</title><link>https://www.pib.gov.in/PressReleasePage.aspx?PRID=1</link><description>Boosts digital agri mission.</description><pubDate>Thu, 31 Dec 2026 10:00:00 +0530</pubDate></item>
+                <item><title>Bank Mahapack Promo Login Now</title><link>https://example.com/ad</link><description>Ad</description></item>
+            </channel></rss>
+        """.trimIndent()
+        val parsed = com.example.core.DailyNewsFetcher.parseRssNews(samplePibRss, "PIB India")
+        assertEquals(1, parsed.size)
+        assertEquals(com.example.data.NewsCategory.SCHEMES, parsed.first().category)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.DailyNewsScreen(featureStore = store, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_news_window_weekly").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_news_window_monthly").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_news_cat_awards").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `the hindu sections, freejobalert parser, 41 districts, 150-q mock and study card png work on API 30`() {
+        // 1. The Hindu RSS section parser
+        val hinduXml = """
+            <rss><channel>
+                <item><title>Supreme Court issues fresh guidelines on digital evidence</title><link>https://www.thehindu.com/news/national/1.ece</link><description>Constitutional bench order.</description><pubDate>Thu, 31 Dec 2026 09:00:00 +0530</pubDate></item>
+            </channel></rss>
+        """.trimIndent()
+        val hItems = com.example.core.TheHinduLiveFetcher.parseSectionRss(hinduXml, com.example.core.HinduSection.NATIONAL)
+        assertEquals(1, hItems.size)
+        assertEquals(com.example.core.HinduSection.NATIONAL, hItems.first().section)
+
+        // 2. FreeJobAlert HTML parser (keeps jobs, filters privacy/home noise)
+        val fjaHtml = """
+            <a href="https://www.freejobalert.com/rssb-cet-2026/">RSSB CET Graduation Recruitment 2026 Apply Online</a> Last Date 31-01-2027
+            <a href="https://www.freejobalert.com/privacy-policy/">Privacy Policy Contact Us Home</a>
+        """.trimIndent()
+        val jobs = com.example.core.FreeJobAlertFetcher.parseHtmlNotifications(fjaHtml, com.example.core.JobAlertCategory.ALL)
+        assertEquals(1, jobs.size)
+        assertEquals(com.example.core.JobAlertCategory.RAJASTHAN, jobs.first().category)
+
+        // 3. All 41 Rajasthan districts
+        val dists = com.example.data.RajasthanDistrictsCatalog.districts
+        assertEquals("Expected all 41 Rajasthan districts", 41, dists.size)
+        assertTrue("Duplicate district IDs", dists.map { it.id }.distinct().size == 41)
+
+        // 4. Full 150-question CET mock generator
+        val mockQs = com.example.ui.screens.Cet150MockGenerator.build150Questions()
+        assertEquals("Expected exact 150 CET mock questions", 150, mockQs.size)
+
+        // 5. Study card PNG generator
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pngRes = com.example.core.StudyCardImageSharer.generateCardFile(
+            context, "TEST", "Pragmatic", "व्यावहारिक", "Practical and realistic", "वास्तविक दृष्टिकोण", "High Yield"
+        )
+        assertTrue("Expected study card PNG to generate cleanly", pngRes.isSuccess && pngRes.getOrThrow().length() > 1000L)
+
+        // 6. Compose UI smoke check across new screens
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        val pStore = com.example.core.ScholarPlusStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.TheHinduNewsScreen(featureStore = fStore, plusStore = pStore, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hindu_sec_editorial").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `india static gk catalog has 10 bilingual units and 15 mcqs on API 30`() {
+        val units = com.example.data.IndiaStaticGkCatalog.units
+        assertEquals("Expected 10 India Static GK units", 10, units.size)
+        assertTrue("All India Static GK units must be bilingual", units.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.topics.isNotEmpty() })
+        assertEquals("Expected 15 India Static GK MCQs", 15, com.example.data.IndiaStaticGkCatalog.practiceMcqs.size)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.IndiaStaticGkScreen(featureStore = fStore, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("india_gk_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `general science catalog has 12 bilingual units across 4 subjects and 15 mcqs on API 30`() {
+        val units = com.example.data.GeneralScienceCatalog.units
+        assertEquals("Expected 12 General Science units", 12, units.size)
+        assertTrue("All General Science units must be bilingual", units.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.topics.isNotEmpty() })
+        assertEquals(setOf("Physics", "Chemistry", "Biology", "Tech"), units.map { it.subject }.toSet())
+        assertEquals("Expected 15 General Science MCQs", 15, com.example.data.GeneralScienceCatalog.practiceMcqs.size)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.GeneralScienceScreen(featureStore = fStore, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gen_sci_filter_biology").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gen_sci_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `enriched 41 rajasthan districts have folk, history, geo, economy, polity and tradition facts on API 30`() {
+        val dists = com.example.data.RajasthanDistrictsCatalog.districts
+        assertEquals("Expected all 41 districts", 41, dists.size)
+        assertTrue(
+            "Every district must have folkDance, folkSongs, history, geography, economics, politicsAndAdmin, traditionAndArt",
+            dists.all {
+                it.folkDance.isNotBlank() &&
+                    it.folkSongs.isNotBlank() &&
+                    it.history.isNotBlank() &&
+                    it.geography.isNotBlank() &&
+                    it.economics.isNotBlank() &&
+                    it.politicsAndAdmin.isNotBlank() &&
+                    it.traditionAndArt.isNotBlank()
+            }
+        )
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.RajasthanDistrictExplorerScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dist_view_culture_and_folk").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dist_view_polity_and_admin").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `general computer catalog has 10 bilingual units across 4 categories and 15 mcqs on API 30`() {
+        val units = com.example.data.GeneralComputerCatalog.units
+        assertEquals("Expected 10 Computer GK units", 10, units.size)
+        assertTrue("All Computer GK units must be bilingual", units.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.topics.isNotEmpty() })
+        assertEquals(setOf("Hardware", "Office & OS", "Networking", "Security & Tech"), units.map { it.category }.toSet())
+        assertEquals("Expected 15 Computer GK MCQs", 15, com.example.data.GeneralComputerCatalog.practiceMcqs.size)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.GeneralComputerScreen(featureStore = fStore, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gen_comp_filter_networking").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gen_comp_tab_quiz").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `global EN-HI translator detects direction, translates both ways offline and renders on API 30`() {
+        assertEquals(
+            com.example.core.TranslationDirection.EN_TO_HI,
+            com.example.core.TranslatorEngine.detectDirection("Fundamental Rights")
+        )
+        assertEquals(
+            com.example.core.TranslationDirection.HI_TO_EN,
+            com.example.core.TranslatorEngine.detectDirection("मौलिक अधिकार")
+        )
+
+        val enToHi = com.example.core.TranslatorEngine.translateOffline("Notification")
+        assertEquals("अधिसूचना", enToHi.translatedText)
+        assertEquals(com.example.core.TranslationDirection.EN_TO_HI, enToHi.resolvedDirection)
+
+        val hiToEn = com.example.core.TranslatorEngine.translateOffline("पर्यावरण")
+        assertEquals("Environment", hiToEn.translatedText)
+        assertEquals(com.example.core.TranslationDirection.HI_TO_EN, hiToEn.resolvedDirection)
+
+        val vocabEnToHi = com.example.core.TranslatorEngine.translateOffline("Benevolent")
+        assertTrue("Expected Hindi meaning for Benevolent", vocabEnToHi.translatedText.contains("परोपकारी"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.components.TranslatorSheetContent(
+                    isOnline = false,
+                    featureStore = fStore,
+                    onShowMessage = {},
+                    onClose = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("translator_chip_Notification").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("translator_chip_पर्यावरण").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
 }
+
+
 

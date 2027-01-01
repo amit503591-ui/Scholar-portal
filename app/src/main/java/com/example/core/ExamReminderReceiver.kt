@@ -197,4 +197,60 @@ object ReminderScheduler {
             // Ignored if POST_NOTIFICATIONS is revoked at runtime
         }
     }
+
+    fun scheduleDailyRoutine(
+        context: Context,
+        morningEnabled: Boolean,
+        eveningEnabled: Boolean,
+        morningHour: Int = 7,
+        eveningHour: Int = 21
+    ) {
+        ExamReminderReceiver.ensureChannel(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        fun configure(reqCode: Int, enabled: Boolean, hour: Int, title: String, message: String) {
+            val intent = Intent(context, ExamReminderReceiver::class.java).apply {
+                putExtra("exam_title", title)
+                putExtra("exam_message", message)
+                putExtra("notif_id", reqCode)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context, reqCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.cancel(pi)
+            if (enabled) {
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) {
+                        add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+                alarmManager.setInexactRepeating(
+                    AlarmManager.RTC_WAKEUP,
+                    cal.timeInMillis,
+                    AlarmManager.INTERVAL_DAY,
+                    pi
+                )
+            }
+        }
+
+        configure(
+            reqCode = 9101,
+            enabled = morningEnabled,
+            hour = morningHour,
+            title = "Morning Brief • ScholarDesk",
+            message = "Check today's Daily News (Awards, Schemes, Sports) + 5 bilingual Vocab words."
+        )
+        configure(
+            reqCode = 9102,
+            enabled = eveningEnabled,
+            hour = eveningHour,
+            title = "Nightly Recap • ScholarDesk",
+            message = "Keep your streak alive! Retry your saved Wrong Answers before sleep."
+        )
+    }
 }
+
