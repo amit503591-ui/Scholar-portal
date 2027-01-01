@@ -12,13 +12,19 @@ object AdvanceContentHub {
         AdvanceRajHistoryCatalog.packs +
             AdvanceTechAndLabCatalog.packs +
             AdvanceAptitudeAndRefCatalog.packs +
-            AdvanceTierTwoCatalog.packs
+            AdvanceTierTwoCatalog.packs +
+            AdvanceTierThreeCatalog.packs +
+            AdvanceAutoWavesCatalog.packs +
+            AdvanceTenWavesCatalog.packs
 
     val allEntries: List<AdvanceStudyEntry> =
         AdvanceRajHistoryCatalog.entries +
             AdvanceTechAndLabCatalog.entries +
             AdvanceAptitudeAndRefCatalog.entries +
-            AdvanceTierTwoCatalog.entries
+            AdvanceTierTwoCatalog.entries +
+            AdvanceTierThreeCatalog.entries +
+            AdvanceAutoWavesCatalog.entries +
+            AdvanceTenWavesCatalog.entries
 
     val examFilters: List<String> = listOf("All", "CET", "RPSC", "NTPC", "SSC", "PGDCA", "BLIS")
 
@@ -28,35 +34,49 @@ object AdvanceContentHub {
         allEntries.filter { it.packId == packId }
 
     fun packIdsForExam(examFilter: String): Set<String> = when (examFilter.uppercase()) {
-        "CET" -> setOf(
-            "rj_dynasties", "rj_art_craft", "rj_saints_lit", "rj_geo_atlas",
-            "rj_schemes_budget", "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes",
-            "in_economy", "gen_sci_formulas", "polity_articles_matrix", "hindi_sahitya",
-            "hindi_precis_letter", "eng_mastery", "reasoning_vault", "reasoning_nonverbal",
-            "quant_worked", "typing_shortcuts_drill", "pyq_rapid", "office_drafting",
-            "days_awards", "intl_orgs", "exam_formula_posters"
-        )
+        "CET" -> allPacks.map { it.id }.toSet() - setOf("pgdca_lab", "blis_lab", "blis_sources_biblio", "blis_management_ict", "dbms_os_web_pgdca")
         "RPSC", "RAS" -> setOf(
             "rj_dynasties", "rj_art_craft", "rj_saints_lit", "rj_geo_atlas",
-            "rj_schemes_budget", "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes",
-            "world_geo", "in_economy", "gen_sci_formulas", "polity_articles_matrix",
-            "hindi_sahitya", "hindi_precis_letter", "office_drafting", "pyq_rapid",
-            "days_awards", "intl_orgs", "exam_formula_posters"
+            "rj_schemes_budget", "rj_tourism_circuits", "rj_economy_sectors", "rj_rivers_lakes_dams",
+            "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes", "in_polity_local_govt",
+            "in_art_unesco", "defence_space_drdo", "env_conventions_deep", "banking_rbi_markets",
+            "sports_olympics_cups", "world_geo", "world_history_ir", "chemistry_periodic_metals",
+            "in_economy", "gen_sci_formulas", "sci_numericals_tools", "biology_botany_genetics",
+            "polity_articles_matrix", "assertion_match_bank", "hindi_sahitya", "hindi_sandhi_samas_up",
+            "hindi_precis_letter", "hindi_translation_press", "office_drafting",
+            "pyq_rapid", "days_awards", "intl_orgs", "exam_formula_posters", "interview_dv_handbook"
         )
         "NTPC", "RRB" -> setOf(
-            "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes", "world_geo",
-            "in_economy", "gen_sci_formulas", "polity_articles_matrix", "reasoning_vault",
-            "reasoning_nonverbal", "quant_worked", "pyq_rapid", "days_awards",
-            "intl_orgs", "exam_formula_posters"
+            "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes", "in_polity_local_govt",
+            "in_art_unesco", "defence_space_drdo", "env_conventions_deep", "banking_rbi_markets",
+            "sports_olympics_cups", "world_geo", "world_history_ir", "chemistry_periodic_metals",
+            "in_economy", "gen_sci_formulas", "sci_numericals_tools", "biology_botany_genetics",
+            "polity_articles_matrix", "assertion_match_bank", "reasoning_vault",
+            "reasoning_nonverbal", "quant_worked", "di_caselet_vault", "math_geo_prob_stat",
+            "quant_puzzles_lasthour", "cyber_cloud_digital", "pyq_rapid",
+            "days_awards", "intl_orgs", "exam_formula_posters"
         )
         "SSC" -> setOf(
-            "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes", "world_geo",
-            "in_economy", "gen_sci_formulas", "polity_articles_matrix", "eng_mastery",
-            "reasoning_vault", "reasoning_nonverbal", "quant_worked", "typing_shortcuts_drill",
-            "pyq_rapid", "days_awards", "intl_orgs", "exam_formula_posters"
+            "in_mod_history", "in_ancient_medieval", "in_geo_rivers_passes", "in_polity_local_govt",
+            "in_art_unesco", "defence_space_drdo", "env_conventions_deep", "banking_rbi_markets",
+            "sports_olympics_cups", "world_geo", "world_history_ir", "chemistry_periodic_metals",
+            "in_economy", "gen_sci_formulas", "sci_numericals_tools", "biology_botany_genetics",
+            "polity_articles_matrix", "assertion_match_bank", "eng_mastery", "english_voice_narration",
+            "reasoning_vault", "reasoning_nonverbal", "quant_worked", "math_geo_prob_stat",
+            "di_caselet_vault", "quant_puzzles_lasthour", "typing_shortcuts_drill",
+            "cyber_cloud_digital", "pyq_rapid", "days_awards", "intl_orgs",
+            "exam_formula_posters", "interview_dv_handbook"
         )
-        "PGDCA" -> setOf("pgdca_lab", "typing_shortcuts_drill", "office_drafting", "eng_mastery", "reasoning_vault", "exam_formula_posters")
-        "BLIS" -> setOf("blis_lab", "typing_shortcuts_drill", "office_drafting", "days_awards", "intl_orgs")
+        "PGDCA" -> setOf(
+            "pgdca_lab", "dbms_os_web_pgdca", "typing_shortcuts_drill", "cyber_cloud_digital",
+            "office_drafting", "eng_mastery", "english_voice_narration", "reasoning_vault",
+            "exam_formula_posters", "interview_dv_handbook"
+        )
+        "BLIS" -> setOf(
+            "blis_lab", "blis_sources_biblio", "blis_management_ict", "typing_shortcuts_drill",
+            "cyber_cloud_digital", "office_drafting", "days_awards",
+            "intl_orgs", "interview_dv_handbook"
+        )
         else -> allPacks.map { it.id }.toSet()
     }
 
@@ -371,7 +391,7 @@ object AdvanceContentHub {
             ),
             QuestionDifficulty.EASY
         )
-    ) + AdvanceTierTwoCatalog.gradedMcqs
+    ) + AdvanceTierTwoCatalog.gradedMcqs + AdvanceTierThreeCatalog.gradedMcqs + AdvanceAutoWavesCatalog.gradedMcqs + AdvanceTenWavesCatalog.gradedMcqs
 
     fun mcqsForExam(examFilter: String): List<GradedBilingualMcq> {
         val f = examFilter.uppercase()

@@ -728,7 +728,9 @@ private fun ScholarDeskApp(
                                 plusStore = plusStore,
                                 onOpenWatchlist = { activeOverlay = ActiveToolOverlay.EXAM_WATCHLIST },
                                 onBack = { activeOverlay = null },
-                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                aiService = aiService,
+                                isOnline = isOnline
                             )
                             ActiveToolOverlay.GLOBAL_SEARCH -> GlobalSearchScreen(
                                 featureStore = featureStore,

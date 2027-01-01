@@ -897,11 +897,11 @@ class Android11CetPgdcaCrashTest {
     }
 
     @Test
-    fun `advance content vault auto-integrates all 26 bilingual packs and exam mcqs on API 30`() {
+    fun `advance content vault auto-integrates all 51 bilingual packs, 250 notes and google search categories on API 30`() {
         val hub = com.example.data.AdvanceContentHub
-        assertEquals(26, hub.allPacks.size)
-        assertEquals(150, hub.allEntries.size)
-        assertEquals(40, hub.gradedExamMcqs.size)
+        assertEquals(51, hub.allPacks.size)
+        assertEquals(250, hub.allEntries.size)
+        assertEquals(80, hub.gradedExamMcqs.size)
         assertTrue(
             "All advance entries must have EN + HI title and body",
             hub.allEntries.all {
@@ -909,17 +909,24 @@ class Android11CetPgdcaCrashTest {
                     it.bodyEn.isNotBlank() && it.bodyHi.isNotBlank()
             }
         )
-        assertTrue(hub.entriesForExam("PGDCA").any { it.packId == "pgdca_lab" })
-        assertTrue(hub.entriesForExam("PGDCA").any { it.packId == "typing_shortcuts_drill" })
-        assertTrue(hub.entriesForExam("BLIS").any { it.packId == "blis_lab" })
-        assertTrue(hub.entriesForExam("CET").any { it.packId == "rj_schemes_budget" })
-        assertTrue(hub.entriesForExam("SSC").any { it.packId == "exam_formula_posters" })
-        assertTrue(hub.entriesForExam("NTPC").any { it.packId == "in_geo_rivers_passes" })
+        assertTrue(hub.entriesForExam("PGDCA").any { it.packId == "dbms_os_web_pgdca" })
+        assertTrue(hub.entriesForExam("BLIS").any { it.packId == "blis_management_ict" })
+        assertTrue(hub.entriesForExam("CET").any { it.packId == "rj_rivers_lakes_dams" })
+        assertTrue(hub.entriesForExam("RPSC").any { it.packId == "hindi_sandhi_samas_up" })
+        assertTrue(hub.entriesForExam("SSC").any { it.packId == "english_voice_narration" })
+        assertTrue(hub.entriesForExam("NTPC").any { it.packId == "math_geo_prob_stat" })
 
-        // Verify DifficultyQuestionBank automatically contains all 40 AdvanceContentHub + deep lab MCQs
+        // Verify JobAlertCategory includes Answer Keys & Exam Dates for Google Search
+        val cats = com.example.core.JobAlertCategory.entries
+        assertTrue(cats.contains(com.example.core.JobAlertCategory.ANSWER_KEY))
+        assertTrue(cats.contains(com.example.core.JobAlertCategory.EXAM_DATES))
+        assertTrue(com.example.core.JobAlertCategory.ANSWER_KEY.searchQuery.contains("answer key", true))
+
+        // Verify DifficultyQuestionBank automatically contains all 80 AdvanceContentHub + deep lab MCQs
         val allIds = com.example.data.DifficultyQuestionBank.allWithDifficulty().map { it.mcq.id }.toSet()
         assertTrue(hub.gradedExamMcqs.all { it.mcq.id in allIds })
-        assertTrue("adv2_efp_2" in allIds)
+        assertTrue("aw6_1" in allIds)
+        assertTrue("aw15_1" in allIds)
         assertTrue("cp_lab_1" in allIds)
         assertTrue("ev_q1" in allIds)
 
@@ -928,7 +935,7 @@ class Android11CetPgdcaCrashTest {
         com.example.core.LastReadTracker.record(context, com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT)
         val saved = com.example.core.LastReadTracker.load(context)
         assertEquals(com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT, saved?.overlay)
-        assertTrue(saved?.titleEn?.contains("26") == true)
+        assertTrue(saved?.titleEn?.contains("51") == true)
         com.example.core.LastReadTracker.clear(context)
 
         // Smoke-test AdvanceContentVaultScreen UI (filter by PGDCA, switch to Auto Quiz)

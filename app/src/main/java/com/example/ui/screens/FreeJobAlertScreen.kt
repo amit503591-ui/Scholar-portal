@@ -30,6 +30,8 @@ import com.example.core.JobAlertFetchResult
 import com.example.core.PrintableSheetExporter
 import com.example.core.ScholarPlusStore
 import com.example.core.WatchlistExamItem
+import com.example.data.ai.GeminiStudyService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -39,7 +41,9 @@ fun FreeJobAlertScreen(
     plusStore: ScholarPlusStore,
     onOpenWatchlist: () -> Unit,
     onBack: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    aiService: GeminiStudyService? = null,
+    isOnline: Boolean = true
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -53,6 +57,9 @@ fun FreeJobAlertScreen(
     var search by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var fetchError by remember { mutableStateOf<String?>(null) }
+    var isGoogleSearching by remember { mutableStateOf(false) }
+    var googleSearchResult by remember { mutableStateOf<GeminiStudyService.GroundedExamSearchResult?>(null) }
+    var googleSearchError by remember { mutableStateOf<String?>(null) }
 
     val qualificationOptions = remember {
         listOf(
@@ -85,6 +92,34 @@ fun FreeJobAlertScreen(
                     }
                 }
                 isRefreshing = false
+            }
+        }
+    }
+
+    val triggerGoogleSearch: () -> Unit = {
+        val svc = aiService
+        if (svc == null) {
+            onShowMessage("Google Search grounding unavailable in this view")
+        } else if (!isOnline) {
+            onShowMessage("Connect to internet for Google Search live updates / इंटरनेट चालू करें")
+        } else if (!isGoogleSearching) {
+            isGoogleSearching = true
+            googleSearchError = null
+            scope.launch {
+                try {
+                    googleSearchResult = svc.searchCompetitiveExamAlerts(
+                        categoryLabel = "${selectedCat.labelEn} (${selectedCat.labelHi})",
+                        customQuery = search
+                    )
+                    onShowMessage("Google Search live updates ready / गूगल लाइव खोज पूर्ण")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    googleSearchError = e.localizedMessage ?: "Google Search grounding failed"
+                    onShowMessage("Google Search unavailable — try Refresh for RSS feeds")
+                } finally {
+                    isGoogleSearching = false
+                }
             }
         }
     }
@@ -165,7 +200,7 @@ fun FreeJobAlertScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Live from freejobalert.com", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("Google Search Live • Jobs, Results & Admit Cards", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text(syncLabel, style = MaterialTheme.typography.labelSmall)
                                 fetchError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                             }
@@ -222,14 +257,127 @@ fun FreeJobAlertScreen(
                 }
 
                 item(key = "fja_search") {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        placeholder = { Text("Search RSSB, RPSC, RRB, SSC, Admit Card, Result...") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("fja_search_box")
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            placeholder = { Text("Search RSSB, RPSC, RRB, SSC, Admit Card, Result, Answer Key...") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("fja_search_box")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = triggerGoogleSearch,
+                                enabled = !isGoogleSearching && aiService != null,
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("fja_google_search_btn")
+                            ) {
+                                if (isGoogleSearching) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Searching Google...")
+                                } else {
+                                    Icon(Icons.Rounded.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Google Search Live")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val q = search.trim().ifBlank { "latest Indian govt job notification admit card result answer key ${selectedCat.labelEn}" }
+                                    val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("fja_open_google_web")
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open in Google", modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Web")
+                            }
+                        }
+                    }
+                }
+
+                googleSearchError?.let { err ->
+                    item(key = "fja_gsearch_err") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Google Search error: $err",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+
+                googleSearchResult?.let { gRes ->
+                    item(key = "fja_gsearch_card") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth().testTag("fja_gsearch_result_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Grounded Google Search Digest / गूगल लाइव सार",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    IconButton(onClick = { googleSearchResult = null }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss search result", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Text(gRes.summaryText, style = MaterialTheme.typography.bodySmall)
+                                if (gRes.webSearchQueries.isNotEmpty()) {
+                                    Text(
+                                        "Queries: ${gRes.webSearchQueries.take(3).joinToString(" • ")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (gRes.webSources.isNotEmpty()) {
+                                    Text(
+                                        "Verified Sources / स्रोत लिंक:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        gRes.webSources.take(8).forEach { src ->
+                                            AssistChip(
+                                                onClick = {
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.uri))) }
+                                                },
+                                                label = { Text(src.title.take(28), maxLines = 1) },
+                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (filtered.isEmpty()) {

@@ -1903,8 +1903,8 @@ fun HomeScreen(
                     )
                     QuickToolCard(
                         icon = Icons.Rounded.MenuBook,
-                        title = "Advance Content Vault — 26 Bilingual Packs",
-                        subtitle = "उन्नत अध्ययन कोष • 150 नोट्स • Auto Quiz (CET/RPSC/NTPC/SSC/PGDCA/BLIS)",
+                        title = "Advance Content Vault — 51 Bilingual Packs",
+                        subtitle = "उन्नत अध्ययन कोष • 250 नोट्स • 80 Auto-Quiz MCQs (CET/RPSC/NTPC/SSC/PGDCA/BLIS)",
                         tint = MaterialTheme.colorScheme.primary,
                         container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                         onClick = { onOpenToolOverlay(ActiveToolOverlay.ADVANCE_CONTENT_VAULT) },

@@ -109,7 +109,7 @@ object DifficultyQuestionBank {
         ScholarAdvancedCatalogs.officialLetterMcqs.forEachIndexed { idx, q ->
             result += GradedBilingualMcq(q, if (idx < 2) QuestionDifficulty.EASY else QuestionDifficulty.MEDIUM)
         }
-        // Auto-include all 26 Advance Content Vault packs' graded MCQs (40 total) + Computer & Environment labs
+        // Auto-include all 51 Advance Content Vault packs' graded MCQs (80 total) + Computer & Environment labs
         result.addAll(AdvanceContentHub.gradedExamMcqs)
         ScholarDeepContentCatalog.computerPracticalMcqs.forEachIndexed { idx, q ->
             result += GradedBilingualMcq(q, if (idx == 1) QuestionDifficulty.EASY else if (idx == 2) QuestionDifficulty.MEDIUM else QuestionDifficulty.HARD)

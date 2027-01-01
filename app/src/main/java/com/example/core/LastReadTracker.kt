@@ -121,7 +121,7 @@ object LastReadTracker {
         ActiveToolOverlay.RESUME_MAKER -> "Smart Resume Maker" to "स्मार्ट रिज़्यूमे / बायोडाटा मेकर"
         ActiveToolOverlay.IMAGE_PDF_CONVERTER -> "Image ⇄ PDF Converter" to "इमेज ⇄ PDF कन्वर्टर"
         ActiveToolOverlay.MOBILE_PRINT -> "Mobile Print Studio" to "मोबाइल प्रिंट (Wi-Fi / USB)"
-        ActiveToolOverlay.ADVANCE_CONTENT_VAULT -> "Advance Content Vault (26 Packs)" to "उन्नत अध्ययन कोष (26 पैक)"
+        ActiveToolOverlay.ADVANCE_CONTENT_VAULT -> "Advance Content Vault (51 Packs)" to "उन्नत अध्ययन कोष (51 पैक)"
         else -> overlay.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() } to "अध्ययन मॉड्यूल"
     }
 }

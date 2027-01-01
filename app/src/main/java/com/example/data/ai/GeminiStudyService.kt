@@ -33,6 +33,7 @@ import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -1149,6 +1150,74 @@ class GeminiStudyService {
             certifications = root.optString("certifications").trim(),
             languages = root.optString("languages").trim().ifBlank { "Hindi, English" }
         )
+    }
+
+    data class GroundedWebSource(
+        val title: String,
+        val uri: String,
+        val domain: String
+    )
+
+    data class GroundedExamSearchResult(
+        val summaryText: String,
+        val webSources: List<GroundedWebSource>,
+        val webSearchQueries: List<String>
+    )
+
+    private fun googleSearchModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            tools = listOf(Tool.googleSearch())
+        )
+
+    private val primarySearchModel by lazy { googleSearchModel(PRIMARY_MODEL, ThinkingLevel.LOW) }
+    private val fallbackSearchModel by lazy { googleSearchModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL) }
+
+    suspend fun searchCompetitiveExamAlerts(
+        categoryLabel: String,
+        customQuery: String = ""
+    ): GroundedExamSearchResult {
+        val topic = customQuery.trim().ifBlank {
+            "latest Indian competitive exam $categoryLabel (RSSB CET, RPSC, SSC, RRB NTPC, IBPS, SBI, UPSC) 2026 2027"
+        }
+        val prompt = """
+            Use Google Search to find the latest verified updates for Indian competitive exams regarding: "$topic".
+            Focus specifically on official notifications, vacancies, last dates, admit cards, exam dates, answer keys, results, and syllabus updates.
+            Format clearly in concise bilingual bullet points (English + short Hindi summary):
+            • [Exam/Board] — [Status: Notification / Admit Card / Result / Answer Key / Exam Date] — [Key Date / Qualification / Action]
+            Do NOT invent dates or vacancies that are not backed by search results. Mention clearly if a notice is tentative or official.
+        """.trimIndent()
+
+        return runWithFallback(primarySearchModel, fallbackSearchModel) { model ->
+            val response = model.generateContent(prompt)
+            val text = response.text.orEmpty().trim()
+            val grounding = response.candidates.firstOrNull()?.groundingMetadata
+            val sources = grounding?.groundingChunks
+                ?.mapNotNull { chunk ->
+                    val web = chunk.web ?: return@mapNotNull null
+                    val uri = web.uri?.trim().orEmpty()
+                    if (uri.isBlank()) return@mapNotNull null
+                    GroundedWebSource(
+                        title = web.title?.trim().orEmpty().ifBlank { web.domain?.trim().orEmpty().ifBlank { "Google Search Source" } },
+                        uri = uri,
+                        domain = web.domain?.trim().orEmpty()
+                    )
+                }
+                ?.distinctBy { it.uri }
+                .orEmpty()
+            val queries = grounding?.webSearchQueries.orEmpty().filter { it.isNotBlank() }.distinct()
+            GroundedExamSearchResult(
+                summaryText = text.ifBlank { "No live grounded summary returned. Try a more specific exam name." },
+                webSources = sources,
+                webSearchQueries = queries
+            )
+        }
     }
 }
 

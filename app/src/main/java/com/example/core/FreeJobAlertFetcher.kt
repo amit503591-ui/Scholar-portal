@@ -13,6 +13,8 @@ enum class JobAlertCategory(val labelEn: String, val labelHi: String, val url: S
     RAJASTHAN("Rajasthan Jobs", "राजस्थान भर्ती", "https://www.freejobalert.com/rajasthan-government-jobs/", "Rajasthan government job RSSB RPSC CET vacancy 2026 2027"),
     ADMIT_CARD("Admit Card", "प्रवेश पत्र", "https://www.freejobalert.com/admit-card/", "admit card hall ticket RSSB SSC RRB IBPS exam 2026 2027"),
     RESULTS("Results", "परिणाम", "https://www.freejobalert.com/results/", "exam result merit list cut off RSSB RPSC SSC RRB IBPS 2026 2027"),
+    ANSWER_KEY("Answer Keys", "उत्तर कुंजी", "https://www.freejobalert.com/answer-keys/", "answer key objection cut off RSSB RPSC SSC RRB exam 2026 2027"),
+    EXAM_DATES("Exam Dates", "परीक्षा तिथि", "https://www.freejobalert.com/exam-dates/", "exam date calendar syllabus notification RSSB RPSC SSC RRB NTPC 2026 2027"),
     BANK_RAIL("Bank / Railway", "बैंक / रेलवे", "https://www.freejobalert.com/railway-jobs/", "RRB railway OR IBPS OR SBI bank recruitment notification 2026 2027")
 }
 
@@ -103,13 +105,15 @@ object FreeJobAlertFetcher {
                 }
             }.onFailure { errors += "SarkariResult: ${it.localizedMessage}" }
 
-            // 4. Reliable Google News India Govt Jobs RSS (always reachable, bypasses Cloudflare)
+            // 4. Reliable Google Search / News India Govt Jobs RSS (always reachable, bypasses Cloudflare)
             val queries = if (category == JobAlertCategory.ALL) {
                 listOf(
                     JobAlertCategory.LATEST to category.searchQuery,
                     JobAlertCategory.RAJASTHAN to JobAlertCategory.RAJASTHAN.searchQuery,
                     JobAlertCategory.ADMIT_CARD to JobAlertCategory.ADMIT_CARD.searchQuery,
-                    JobAlertCategory.RESULTS to JobAlertCategory.RESULTS.searchQuery
+                    JobAlertCategory.RESULTS to JobAlertCategory.RESULTS.searchQuery,
+                    JobAlertCategory.ANSWER_KEY to JobAlertCategory.ANSWER_KEY.searchQuery,
+                    JobAlertCategory.EXAM_DATES to JobAlertCategory.EXAM_DATES.searchQuery
                 )
             } else {
                 listOf(category to category.searchQuery)
@@ -249,8 +253,10 @@ object FreeJobAlertFetcher {
     }
 
     private fun inferCategory(lower: String, fallback: JobAlertCategory): JobAlertCategory = when {
+        lower.contains("answer key") || lower.contains("objection") || lower.contains("response sheet") -> JobAlertCategory.ANSWER_KEY
         lower.contains("admit card") || lower.contains("hall ticket") || lower.contains("call letter") -> JobAlertCategory.ADMIT_CARD
         lower.contains("result") || lower.contains("merit list") || lower.contains("cut off") -> JobAlertCategory.RESULTS
+        lower.contains("exam date") || lower.contains("exam calendar") || lower.contains("syllabus") || lower.contains("schedule") -> JobAlertCategory.EXAM_DATES
         lower.contains("rajasthan") || lower.contains("rssb") || lower.contains("rpsc") || lower.contains("rsmssb") -> JobAlertCategory.RAJASTHAN
         lower.contains("rrb") || lower.contains("railway") || lower.contains("ibps") || lower.contains("sbi") || lower.contains("bank") -> JobAlertCategory.BANK_RAIL
         else -> if (fallback == JobAlertCategory.ALL) JobAlertCategory.LATEST else fallback
