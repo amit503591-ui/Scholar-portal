@@ -2,11 +2,7 @@ package com.example.core
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.StringReader
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,8 +41,15 @@ sealed class TheHinduFetchResult {
 }
 
 object TheHinduLiveFetcher {
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    private val SECTION_FALLBACK_QUERIES = mapOf(
+        HinduSection.NATIONAL to "site:thehindu.com/news/national",
+        HinduSection.STATES to "site:thehindu.com Rajasthan OR states",
+        HinduSection.INTERNATIONAL to "site:thehindu.com/news/international",
+        HinduSection.BUSINESS to "site:thehindu.com/business",
+        HinduSection.SPORT to "site:thehindu.com/sport",
+        HinduSection.SCITECH to "site:thehindu.com/sci-tech",
+        HinduSection.EDITORIAL to "site:thehindu.com/opinion/editorial"
+    )
 
     suspend fun fetchSectionOrAll(section: HinduSection = HinduSection.ALL): TheHinduFetchResult =
         withContext(Dispatchers.IO) {
@@ -62,15 +65,25 @@ object TheHinduLiveFetcher {
             var lastErr: String? = null
 
             for (sec in targets) {
-                runCatching {
-                    val xml = downloadText(sec.rssUrl)
+                var sectionList = runCatching {
+                    val xml = ReliableFeedHttp.downloadText(sec.rssUrl)
                     parseSectionRss(xml, sec)
-                }.onSuccess { list ->
-                    if (list.isNotEmpty()) {
-                        collected.addAll(list.take(if (section == HinduSection.ALL) 8 else 20))
-                        loadedSections++
-                    }
-                }.onFailure { lastErr = it.localizedMessage }
+                }.onFailure { lastErr = it.localizedMessage }.getOrDefault(emptyList())
+
+                // Fallback to Google News site:thehindu.com RSS if direct RSS blocked/empty
+                if (sectionList.isEmpty()) {
+                    val q = SECTION_FALLBACK_QUERIES[sec] ?: "site:thehindu.com ${sec.labelEn}"
+                    sectionList = runCatching {
+                        val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(q, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+                        val xml = ReliableFeedHttp.downloadText(rssUrl)
+                        parseSectionRss(xml, sec)
+                    }.onFailure { if (lastErr == null) lastErr = it.localizedMessage }.getOrDefault(emptyList())
+                }
+
+                if (sectionList.isNotEmpty()) {
+                    collected.addAll(sectionList.take(if (section == HinduSection.ALL) 8 else 20))
+                    loadedSections++
+                }
             }
 
             val seen = mutableSetOf<String>()
@@ -86,82 +99,25 @@ object TheHinduLiveFetcher {
                 )
             } else {
                 TheHinduFetchResult.Failed(
-                    reason = lastErr ?: "Unable to reach The Hindu RSS feeds (offline or blocked).",
+                    reason = lastErr ?: "Unable to reach The Hindu feeds (offline or blocked).",
                     timestampLabel = nowLabel
                 )
             }
         }
 
-    private fun downloadText(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Accept", "application/rss+xml,application/xml,text/xml,*/*")
-        }
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     internal fun parseSectionRss(xml: String, section: HinduSection): List<TheHinduArticle> {
-        val list = mutableListOf<TheHinduArticle>()
-        val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-        val parser = factory.newPullParser().apply { setInput(StringReader(xml)) }
-
-        var inItem = false
-        var title = ""
-        var link = ""
-        var desc = ""
-        var pubDate = ""
-        var event = parser.eventType
-
-        while (event != XmlPullParser.END_DOCUMENT && list.size < 25) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name.lowercase(Locale.US)) {
-                    "item" -> {
-                        inItem = true; title = ""; link = ""; desc = ""; pubDate = ""
-                    }
-                    "title" -> if (inItem) title = cleanText(runCatching { parser.nextText() }.getOrDefault(""))
-                    "link" -> if (inItem) link = runCatching { parser.nextText() }.getOrDefault("").trim()
-                    "description" -> if (inItem) desc = cleanText(runCatching { parser.nextText() }.getOrDefault(""))
-                    "pubdate" -> if (inItem) pubDate = runCatching { parser.nextText() }.getOrDefault("").take(16).trim()
-                }
-                XmlPullParser.END_TAG -> if (parser.name.equals("item", ignoreCase = true) && inItem) {
-                    if (title.length >= 12) {
-                        list += TheHinduArticle(
-                            id = "th_${section.name}_${(link.ifBlank { title }).hashCode()}",
-                            title = title,
-                            summary = desc.take(260).ifBlank { "Tap 'Open Article' to read full story on The Hindu." },
-                            section = section,
-                            dateLabel = pubDate.ifBlank { "Latest" },
-                            url = link.ifBlank { "https://www.thehindu.com/" }
-                        )
-                    }
-                    inItem = false
-                }
-            }
-            event = parser.next()
+        val entries = ReliableFeedHttp.parseRssOrAtom(xml, maxItems = 25)
+        return entries.mapNotNull { entry ->
+            val title = entry.title.substringBeforeLast(" - ").trim()
+            if (title.length < 12) return@mapNotNull null
+            TheHinduArticle(
+                id = "th_${section.name}_${(entry.link.ifBlank { title }).hashCode()}",
+                title = title,
+                summary = entry.description.take(260).ifBlank { "Tap 'Open Article' to read full story on The Hindu." },
+                section = section,
+                dateLabel = entry.pubDate.take(16).ifBlank { "Latest" },
+                url = entry.link.ifBlank { "https://www.thehindu.com/" }
+            )
         }
-        return list
     }
-
-    private fun cleanText(raw: String): String =
-        raw.replace(Regex("<[^>]+>"), " ")
-            .replace("&amp;", "&")
-            .replace("&nbsp;", " ")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&rsquo;", "’")
-            .replace("&lsquo;", "‘")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-            .replace(Regex("\\s+"), " ")
-            .trim()
 }

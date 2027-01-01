@@ -126,6 +126,18 @@ import com.example.ui.screens.SubjectTestSeriesScreen
 import com.example.ui.screens.SyllabusCapsulesScreen
 import com.example.ui.screens.TheHinduNewsScreen
 import com.example.ui.screens.TypingStenoScreen
+import com.example.core.LastReadTracker
+import com.example.ui.screens.CustomMockBuilderScreen
+import com.example.ui.screens.MathFormulaSolverScreen
+import com.example.ui.screens.MnemonicVaultScreen
+import com.example.ui.screens.OfficialLetterLabScreen
+import com.example.ui.screens.OfflineBackupHubScreen
+import com.example.ui.screens.RapidFireCardsScreen
+import com.example.ui.screens.SmartSrsDeckScreen
+import com.example.ui.screens.StatementDrillScreen
+import com.example.ui.screens.StudyCountdownPlannerScreen
+import com.example.ui.screens.TrendAnalyzerScreen
+import com.example.ui.screens.VoiceNotesCaptureScreen
 import com.example.ui.screens.WeakTopicRadarScreen
 import com.example.ui.screens.SyllabusTrackerScreen
 import com.example.ui.screens.TrackerAndDoubtsScreen
@@ -322,8 +334,17 @@ private fun ScholarDeskApp(
         user?.displayName?.substringBefore(" ").orEmpty()
     }
 
+    val lastReadEntry by LastReadTracker.state.collectAsStateWithLifecycle()
+
     LaunchedEffect(Unit) {
         repository.seedStarterOfflinePackIfEmpty()
+        LastReadTracker.load(context)
+    }
+
+    LaunchedEffect(activeOverlay) {
+        activeOverlay?.let { ov ->
+            LastReadTracker.record(context, ov)
+        }
     }
 
     LaunchedEffect(toolsSnackbar) {
@@ -669,12 +690,14 @@ private fun ScholarDeskApp(
                             ActiveToolOverlay.DAILY_NEWS_HUB -> DailyNewsScreen(
                                 featureStore = featureStore,
                                 plusStore = plusStore,
+                                isOnline = isOnline,
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                             ActiveToolOverlay.THE_HINDU_NEWS -> TheHinduNewsScreen(
                                 featureStore = featureStore,
                                 plusStore = plusStore,
+                                isOnline = isOnline,
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
@@ -738,6 +761,55 @@ private fun ScholarDeskApp(
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
+                            ActiveToolOverlay.CUSTOM_MOCK_BUILDER -> CustomMockBuilderScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.TREND_ANALYZER -> TrendAnalyzerScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.STATEMENT_DRILL -> StatementDrillScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.SMART_SRS_DECK -> SmartSrsDeckScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.MNEMONIC_VAULT -> MnemonicVaultScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.RAPID_FIRE_CARDS -> RapidFireCardsScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.OFFICIAL_LETTER_LAB -> OfficialLetterLabScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.MATH_FORMULA_SOLVER -> MathFormulaSolverScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.STUDY_COUNTDOWN_PLANNER -> StudyCountdownPlannerScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.VOICE_NOTES_CAPTURE -> VoiceNotesCaptureScreen(
+                                featureStore = featureStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.OFFLINE_BACKUP_HUB -> OfflineBackupHubScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
                         }
                     } else when (currentTab) {
                         MainTab.HOME -> HomeScreen(
@@ -784,7 +856,9 @@ private fun ScholarDeskApp(
                             onOpenSignIn = onRequestSignIn,
                             onOpenToolOverlay = { activeOverlay = it },
                             targetExamName = targetExamName,
-                            targetExamDateIso = targetExamDateIso
+                            targetExamDateIso = targetExamDateIso,
+                            lastReadEntry = lastReadEntry,
+                            onOpenTranslator = { showTranslator = true }
                         )
 
                         MainTab.TUTOR -> TutorScreen(
@@ -853,14 +927,16 @@ private fun ScholarDeskApp(
                 }
             }
         }
-        FloatingTranslatorPill(
-            maxWidthDp = maxWidth.value,
-            maxHeightDp = maxHeight.value,
-            onClick = { showTranslator = true }
-        )
+        if (currentTab == MainTab.HOME && activeOverlay == null) {
+            FloatingTranslatorPill(
+                maxWidthDp = maxWidth.value,
+                maxHeightDp = maxHeight.value,
+                onClick = { showTranslator = true }
+            )
+        }
     }
 
-    if (showTranslator) {
+    if (showTranslator && currentTab == MainTab.HOME && activeOverlay == null) {
         GlobalTranslatorBottomSheet(
             isOnline = isOnline,
             featureStore = featureStore,

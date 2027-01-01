@@ -102,6 +102,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
+import com.example.core.LastReadEntry
 import com.example.data.model.ActiveToolOverlay
 import com.example.ui.components.ConnectivityPill
 import com.example.ui.components.OfflineNoticeBanner
@@ -131,6 +132,8 @@ fun HomeScreen(
     onOpenToolOverlay: (ActiveToolOverlay) -> Unit = {},
     targetExamName: String = "RSSB CET Grad / RRB NTPC",
     targetExamDateIso: String = "2027-02-15",
+    lastReadEntry: LastReadEntry? = null,
+    onOpenTranslator: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val greeting = remember(studentName) {
@@ -257,6 +260,74 @@ fun HomeScreen(
                         ) {
                             Text("Sync (Optional)", style = MaterialTheme.typography.labelSmall)
                         }
+                    }
+                }
+            }
+
+            // Resume Where You Left Off / जहाँ छोड़ा था वहाँ से पढ़ें
+            val resumeTarget = lastReadEntry?.overlay
+            if (lastReadEntry != null && resumeTarget != null) {
+                item(key = "home_resume_last_read") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenToolOverlay(resumeTarget) }
+                            .testTag("home_continue_reading_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Continue Reading / जहाँ छोड़ा था वहाँ से पढ़ें",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    "${lastReadEntry.titleEn} • ${lastReadEntry.titleHi}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Resume", tint = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+            }
+
+            // Front-page ONLY EN⇄हि Translator shortcut
+            item(key = "home_translator_shortcut") {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenTranslator() }
+                        .testTag("home_translator_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("EN ⇄ हिंदी Translator / द्विभाषी अनुवादक", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("Available on Home page • अंग्रेज़ी ⇄ हिंदी त्वरित अनुवाद", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open Translator", tint = MaterialTheme.colorScheme.tertiary)
                     }
                 }
             }
@@ -1754,6 +1825,138 @@ fun HomeScreen(
                                 )
                             }
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // Advanced Bilingual Practice & Utility Hub (11 New Features)
+            item(key = "home_advanced_bilingual_hub") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Advanced Practice & Tools / उन्नत अध्ययन उपकरण",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Quiz,
+                            title = "Custom Mock / मॉक",
+                            subtitle = "Easy • Med • Hard + E",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CUSTOM_MOCK_BUILDER) },
+                            modifier = Modifier.weight(1f).testTag("tool_custom_mock_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Checklist,
+                            title = "Statement Drill",
+                            subtitle = "कथन-कारण • कठिनाई स्तर",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.STATEMENT_DRILL) },
+                            modifier = Modifier.weight(1f).testTag("tool_statement_drill_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Analytics,
+                            title = "Trend Analyzer",
+                            subtitle = "परीक्षा विषय भार विश्लेषण",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.TREND_ANALYZER) },
+                            modifier = Modifier.weight(1f).testTag("tool_trend_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Style,
+                            title = "Smart SRS Deck",
+                            subtitle = "दोहराव कार्ड • Daily Due",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.SMART_SRS_DECK) },
+                            modifier = Modifier.weight(1f).testTag("tool_srs_deck_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "Mnemonics",
+                            subtitle = "ट्रिक्स कोष",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.MNEMONIC_VAULT) },
+                            modifier = Modifier.weight(1f).testTag("tool_mnemonic_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Speed,
+                            title = "Rapid-Fire",
+                            subtitle = "वन-लाइनर",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.RAPID_FIRE_CARDS) },
+                            modifier = Modifier.weight(1f).testTag("tool_rapid_fire_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Description,
+                            title = "Letter Lab",
+                            subtitle = "पत्र लेखन",
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.OFFICIAL_LETTER_LAB) },
+                            modifier = Modifier.weight(1f).testTag("tool_letter_lab_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.Functions,
+                            title = "Math Solver",
+                            subtitle = "सूत्र व हल",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.MATH_FORMULA_SOLVER) },
+                            modifier = Modifier.weight(1f).testTag("tool_math_solver_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.CalendarMonth,
+                            title = "Planner",
+                            subtitle = "समय-सारणी",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.STUDY_COUNTDOWN_PLANNER) },
+                            modifier = Modifier.weight(1f).testTag("tool_countdown_planner_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Mic,
+                            title = "Voice Notes",
+                            subtitle = "बोलकर लिखें",
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.VOICE_NOTES_CAPTURE) },
+                            modifier = Modifier.weight(1f).testTag("tool_voice_notes_tile")
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenToolOverlay(ActiveToolOverlay.OFFLINE_BACKUP_HUB) }
+                            .testTag("tool_offline_backup_tile")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Bookmarks, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Offline Study Pack Backup / ऑफलाइन बैकअप (JSON)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Export or restore notes, mistakes, news & watchlist", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                         }
                     }
                 }

@@ -4,11 +4,7 @@ import com.example.data.DailyNewsItem
 import com.example.data.NewsCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.StringReader
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,52 +24,51 @@ sealed class DailyNewsFetchResult {
 }
 
 object DailyNewsFetcher {
-    private const val BANKERS_ADDA_RSS = "https://www.bankersadda.com/current-affairs/feed/"
-    private const val PIB_INDIA_RSS = "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3"
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    private val RSS_SOURCES = listOf(
+        "PIB India" to "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+        "BankersAdda CA" to "https://www.bankersadda.com/current-affairs/feed/",
+        "The Hindu" to "https://www.thehindu.com/news/national/feeder/default.rss",
+        "Indian Express" to "https://indianexpress.com/section/india/feed/",
+        "Times of India" to "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+        "NDTV India" to "https://feeds.feedburner.com/ndtvnews-india-news",
+        "PIB Hindi" to "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=3",
+        "Current Affairs Live" to "https://news.google.com/rss/search?q=${URLEncoder.encode("India government scheme OR award OR appointment OR sports OR Rajasthan GK", "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en",
+        "Banking & Economy" to "https://news.google.com/rss/search?q=${URLEncoder.encode("RBI OR India economy OR banking news OR budget", "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+    )
 
     suspend fun fetchLatestNews(): DailyNewsFetchResult = withContext(Dispatchers.IO) {
         val nowLabel = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
         val collected = mutableListOf<DailyNewsItem>()
         val activeSources = mutableListOf<String>()
-        var lastError: String? = null
+        val errors = mutableListOf<String>()
 
-        // 1. Official Government of India PIB feed (schemes, postings, awards, national)
-        runCatching {
-            val xml = downloadText(PIB_INDIA_RSS)
-            parseRssNews(xml, "PIB India")
-        }.onSuccess { list ->
-            if (list.isNotEmpty()) {
-                collected.addAll(list)
-                activeSources.add("PIB India")
+        for ((sourceName, url) in RSS_SOURCES) {
+            runCatching {
+                val xml = ReliableFeedHttp.downloadText(url)
+                parseRssNews(xml, sourceName)
+            }.onSuccess { list ->
+                if (list.isNotEmpty()) {
+                    collected.addAll(list.take(12))
+                    activeSources.add(sourceName)
+                }
+            }.onFailure {
+                errors.add("$sourceName: ${it.localizedMessage}")
             }
-        }.onFailure { lastError = it.localizedMessage }
+        }
 
-        // 2. BankersAdda Current Affairs RSS feed
-        runCatching {
-            val xml = downloadText(BANKERS_ADDA_RSS)
-            parseRssNews(xml, "BankersAdda CA")
-        }.onSuccess { list ->
-            if (list.isNotEmpty()) {
-                collected.addAll(list)
-                activeSources.add("BankersAdda")
-            }
-        }.onFailure { if (lastError == null) lastError = it.localizedMessage }
-
-        // 3. Fallback to BankersAdda HTML page parser if RSS yielded nothing
+        // Also try BankersAdda web scraper as bonus source
         if (collected.none { it.sourceName.contains("BankersAdda", ignoreCase = true) }) {
             runCatching {
                 when (val htmlRes = BankersAddaLiveFetcher.fetchLatest()) {
                     is LiveCaFetchResult.Success -> {
                         val nowMs = System.currentTimeMillis()
-                        val mapped = htmlRes.articles.mapIndexed { idx, art ->
+                        val mapped = htmlRes.articles.take(12).mapIndexed { idx, art ->
                             DailyNewsItem(
                                 id = "dn_ba_${art.id}",
                                 titleEn = art.title,
                                 titleHi = "ताज़ा समसामयिकी (${art.category}) — मुख्य बिंदु पढ़ें",
                                 summaryEn = art.summary,
-                                summaryHi = "पूरा विवरण पढ़ने के लिए 'Open Source' पर टैप करें।",
+                                summaryHi = "पूरा विवरण पढ़ने के लिए 'Open Source' पर टैप करें या अनुवादक (EN⇄हि) खोलें।",
                                 category = classifyNewsCategory("${art.title} ${art.summary} ${art.category}"),
                                 dateLabel = art.dateLabel,
                                 ageDaysHint = if (idx < 5) 0 else if (idx < 14) 3 else 12,
@@ -89,14 +84,11 @@ object DailyNewsFetcher {
                             activeSources.add("BankersAdda Web")
                         }
                     }
-                    is LiveCaFetchResult.Failed -> {
-                        if (lastError == null) lastError = htmlRes.reason
-                    }
+                    is LiveCaFetchResult.Failed -> Unit
                 }
             }
         }
 
-        // Deduplicate by normalized lowercase title
         val seen = mutableSetOf<String>()
         val deduped = collected
             .filter { item ->
@@ -104,97 +96,55 @@ object DailyNewsFetcher {
                 key.isNotBlank() && seen.add(key)
             }
             .sortedByDescending { it.timestampMs }
-            .take(45)
+            .take(80)
 
         if (deduped.isNotEmpty()) {
             DailyNewsFetchResult.Success(
                 items = deduped,
-                sourcesUsed = activeSources.joinToString(" + "),
+                sourcesUsed = activeSources.distinct().joinToString(" + "),
                 timestampLabel = nowLabel
             )
         } else {
             DailyNewsFetchResult.Failed(
-                reason = lastError ?: "Offline or live feeds temporarily unreachable",
+                reason = errors.firstOrNull() ?: "Offline or live feeds temporarily unreachable",
                 timestampLabel = nowLabel
             )
         }
     }
 
-    private fun downloadText(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Accept", "application/rss+xml,application/xml,text/xml,*/*")
-        }
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     internal fun parseRssNews(xml: String, sourceName: String): List<DailyNewsItem> {
-        val list = mutableListOf<DailyNewsItem>()
-        val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-        val parser = factory.newPullParser().apply { setInput(StringReader(xml)) }
-
-        var inItem = false
-        var title = ""
-        var link = ""
-        var desc = ""
-        var pubDate = ""
-        var event = parser.eventType
+        val entries = ReliableFeedHttp.parseRssOrAtom(xml, maxItems = 25)
         val nowMs = System.currentTimeMillis()
+        val list = mutableListOf<DailyNewsItem>()
 
-        while (event != XmlPullParser.END_DOCUMENT && list.size < 25) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name.lowercase(Locale.US)) {
-                    "item" -> {
-                        inItem = true
-                        title = ""
-                        link = ""
-                        desc = ""
-                        pubDate = ""
-                    }
-                    "title" -> if (inItem) title = cleanText(runCatching { parser.nextText() }.getOrDefault(""))
-                    "link" -> if (inItem) link = runCatching { parser.nextText() }.getOrDefault("").trim()
-                    "description" -> if (inItem) desc = cleanText(runCatching { parser.nextText() }.getOrDefault(""))
-                    "pubdate" -> if (inItem) pubDate = runCatching { parser.nextText() }.getOrDefault("").trim()
-                }
-                XmlPullParser.END_TAG -> if (parser.name.equals("item", ignoreCase = true) && inItem) {
-                    val lower = title.lowercase(Locale.US)
-                    val isPromo = lower.contains("mahapack") || lower.contains("test prime") ||
-                        lower.contains("app download") || lower.contains("login now")
-                    if (title.length >= 12 && !isPromo) {
-                        val parsedMs = parseRssDateMs(pubDate) ?: (nowMs - TimeUnit.HOURS.toMillis((list.size * 5).toLong()))
-                        val ageDays = TimeUnit.MILLISECONDS.toDays((nowMs - parsedMs).coerceAtLeast(0L)).toInt()
-                        val displayDate = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(parsedMs))
-                        val cat = classifyNewsCategory("$title $desc")
-                        list += DailyNewsItem(
-                            id = "dn_${sourceName.hashCode()}_${(link.ifBlank { title }).hashCode()}",
-                            titleEn = title,
-                            titleHi = "${cat.labelHi} — $sourceName लाइव अपडेट",
-                            summaryEn = desc.take(260).ifBlank { "Tap 'Open Source' to read full details from $sourceName." },
-                            summaryHi = "पूर्ण विवरण देखने के लिए 'Open Source' पर टैप करें।",
-                            category = cat,
-                            dateLabel = displayDate,
-                            ageDaysHint = ageDays.coerceIn(0, 35),
-                            timestampMs = parsedMs,
-                            sourceName = sourceName,
-                            url = link,
-                            keyFact = cat.labelEn,
-                            isLiveFetched = true
-                        )
-                    }
-                    inItem = false
-                }
-            }
-            event = parser.next()
+        entries.forEachIndexed { idx, entry ->
+            val title = entry.title.substringBeforeLast(" - ").trim()
+            val lower = title.lowercase(Locale.US)
+            val isPromo = lower.contains("mahapack") || lower.contains("test prime") ||
+                lower.contains("app download") || lower.contains("login now")
+            if (title.length < 12 || isPromo) return@forEachIndexed
+
+            val parsedMs = parseRssDateMs(entry.pubDate) ?: (nowMs - TimeUnit.HOURS.toMillis((idx * 5).toLong()))
+            val ageDays = TimeUnit.MILLISECONDS.toDays((nowMs - parsedMs).coerceAtLeast(0L)).toInt()
+            val displayDate = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(parsedMs))
+            val cat = classifyNewsCategory("$title ${entry.description}")
+            val hasHindi = Regex("[\\u0900-\\u097F]").containsMatchIn(title)
+
+            list += DailyNewsItem(
+                id = "dn_${sourceName.hashCode()}_${(entry.link.ifBlank { title }).hashCode()}",
+                titleEn = title,
+                titleHi = if (hasHindi) title else "${cat.labelHi} — $sourceName लाइव अपडेट",
+                summaryEn = entry.description.take(260).ifBlank { "Tap 'Open Source' to read full details from $sourceName." },
+                summaryHi = if (hasHindi) entry.description.take(260) else "पूर्ण हिंदी अनुवाद के लिए 'EN⇄हि' अनुवादक या 'Summarize' पर टैप करें।",
+                category = cat,
+                dateLabel = displayDate,
+                ageDaysHint = ageDays.coerceIn(0, 35),
+                timestampMs = parsedMs,
+                sourceName = sourceName,
+                url = entry.link,
+                keyFact = cat.labelEn,
+                isLiveFetched = true
+            )
         }
         return list
     }
@@ -202,13 +152,13 @@ object DailyNewsFetcher {
     internal fun classifyNewsCategory(text: String): NewsCategory {
         val t = text.lowercase(Locale.US)
         return when {
-            listOf("award", "prize", "honour", "honor", "padma", "nobel", "bharat ratna", "khel ratna", "arjuna award", "dronacharya", "trophy", "puraskar", "felicitate", "laureate", "akademi").any { t.contains(it) } ->
+            listOf("award", "prize", "honour", "honor", "padma", "nobel", "bharat ratna", "khel ratna", "arjuna award", "dronacharya", "trophy", "puraskar", "felicitate", "laureate", "akademi", "पुरस्कार", "सम्मान").any { t.contains(it) } ->
                 NewsCategory.AWARDS
-            listOf("sport", "cricket", "hockey", "football", "chess", "badminton", "tennis", "olympic", "commonwealth", "asian games", "championship", "tournament", "match", "grand slam", "gold medal", "silver medal", "bronze medal", "medal", "world cup", "athlete").any { t.contains(it) } ->
+            listOf("sport", "cricket", "hockey", "football", "chess", "badminton", "tennis", "olympic", "commonwealth", "asian games", "championship", "tournament", "match", "grand slam", "gold medal", "silver medal", "bronze medal", "medal", "world cup", "athlete", "खेल", "पदक").any { t.contains(it) } ->
                 NewsCategory.SPORTS
-            listOf("appoint", "posting", "takes charge", "sworn in", "ceo", "director", "governor", "ambassador", "chairman", "chief justice", "resign", "secretary", "president elected", "md &", "cmd").any { t.contains(it) } ->
+            listOf("appoint", "posting", "takes charge", "sworn in", "ceo", "director", "governor", "ambassador", "chairman", "chief justice", "resign", "secretary", "president elected", "md &", "cmd", "नियुक्त", "पदभार").any { t.contains(it) } ->
                 NewsCategory.POSTINGS
-            listOf("scheme", "yojana", "mission", "portal", "cabinet approves", "launched", "subsidy", "crore", "dbt", "welfare", "abhiyan", "initiative", "policy", "bill", "act", "fund").any { t.contains(it) } ->
+            listOf("scheme", "yojana", "mission", "portal", "cabinet approves", "launched", "subsidy", "crore", "dbt", "welfare", "abhiyan", "initiative", "policy", "bill", "act", "fund", "योजना", "अभियान", "मंजूरी").any { t.contains(it) } ->
                 NewsCategory.SCHEMES
             else -> NewsCategory.NATIONAL
         }
@@ -230,17 +180,4 @@ object DailyNewsFetcher {
         }
         return null
     }
-
-    private fun cleanText(raw: String): String =
-        raw.replace(Regex("<[^>]+>"), " ")
-            .replace("&amp;", "&")
-            .replace("&nbsp;", " ")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&rsquo;", "’")
-            .replace("&lsquo;", "‘")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-            .replace(Regex("\\s+"), " ")
-            .trim()
 }

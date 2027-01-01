@@ -642,6 +642,84 @@ class Android11CetPgdcaCrashTest {
         composeRule.onNodeWithTag("translator_chip_पर्यावरण").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
+
+    @Test
+    fun `reliable feed parser, district fact bank, difficulty bank, backup json and last-read tracker work on API 30`() {
+        // 1. ReliableFeedHttp parses both RSS and Atom entries
+        val atomXml = """
+            <feed><entry><title>SSC CGL 2026 Recruitment Notification Released</title><link href="https://ssc.gov.in/notice"/><summary>Apply online before last date</summary><updated>2026-12-31T10:00:00Z</updated></entry></feed>
+        """.trimIndent()
+        val atomEntries = com.example.core.ReliableFeedHttp.parseRssOrAtom(atomXml)
+        assertEquals(1, atomEntries.size)
+        assertEquals("https://ssc.gov.in/notice", atomEntries.first().link)
+
+        // 2. RajasthanDistrictFactsEngine produces >= 450 real bilingual facts
+        val facts = com.example.data.RajasthanDistrictFactsEngine.buildAllFacts()
+        assertTrue("Expected >= 450 structured bilingual facts, got ${facts.size}", facts.size >= 450)
+        assertTrue("All district facts must be bilingual", facts.all { it.factEn.isNotBlank() && it.factHi.isNotBlank() })
+
+        // 3. DifficultyQuestionBank covers EASY, MEDIUM, HARD with bilingual text
+        val graded = com.example.data.DifficultyQuestionBank.allWithDifficulty()
+        assertTrue("Expected >= 100 total graded bilingual questions, got ${graded.size}", graded.size >= 100)
+        assertTrue("Expected EASY/MEDIUM/HARD coverage", graded.map { it.difficulty }.toSet() == com.example.data.QuestionDifficulty.entries.toSet())
+        assertTrue("All graded questions must be bilingual", graded.all { it.mcq.questionEn.isNotBlank() && it.mcq.questionHi.isNotBlank() })
+
+        // 4. Offline bilingual article summary works without network
+        val sum = com.example.core.ArticleSummaryHelper.offlineSummary(
+            "Cabinet approves Notification policy",
+            "The Union Cabinet approved a new notification framework for public exams. It covers transparency and timelines.",
+            "PIB India"
+        )
+        assertTrue(sum.bulletsEn.isNotEmpty() && sum.bulletsHi.isNotEmpty())
+
+        // 5. StudyPackBackupManager round-trip export & import
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        val pStore = com.example.core.ScholarPlusStore(context)
+        fStore.addHighlight(com.example.core.StudyHighlight("test_hl_1", "Test", "Article 32", "Heart & soul", "संविधान की आत्मा"))
+        val json = com.example.core.StudyPackBackupManager.exportAllToJson(context, fStore, pStore)
+        assertTrue(json.contains("test_hl_1"))
+        val restoreRes = com.example.core.StudyPackBackupManager.importFromJson(context, json, fStore, pStore)
+        assertTrue("Backup restore failed: ${restoreRes.exceptionOrNull()}", restoreRes.isSuccess)
+
+        // 6. LastReadTracker persists and clears cleanly
+        com.example.core.LastReadTracker.record(context, com.example.data.model.ActiveToolOverlay.RAJASTHAN_DISTRICTS)
+        val loaded = com.example.core.LastReadTracker.load(context)
+        assertEquals(com.example.data.model.ActiveToolOverlay.RAJASTHAN_DISTRICTS, loaded?.overlay)
+        com.example.core.LastReadTracker.clear(context)
+    }
+
+    @Test
+    fun `new bilingual screens and district fact bank tab render cleanly on API 30`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.RajasthanDistrictExplorerScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("raj_tab_facts").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `custom mock builder difficulty filter renders cleanly on API 30`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fStore = com.example.core.ScholarFeatureStore(context)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.CustomMockBuilderScreen(featureStore = fStore, onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mock_diff_hard").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_mock_setup_list")
+            .performScrollToNode(hasTestTag("start_custom_mock_btn"))
+        composeRule.onNodeWithTag("start_custom_mock_btn").performClick()
+        composeRule.waitForIdle()
+    }
 }
 
 

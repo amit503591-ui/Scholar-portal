@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ArticleSummaryHelper
+import com.example.core.ArticleSummaryResult
 import com.example.core.DailyNewsFetchResult
 import com.example.core.DailyNewsFetcher
 import com.example.core.PrintableSheetExporter
@@ -32,6 +34,7 @@ import com.example.core.ScholarFeatureStore
 import com.example.core.ScholarPlusStore
 import com.example.core.StudyCardImageSharer
 import com.example.core.StudyHighlight
+import com.example.core.TranslatorEngine
 import com.example.core.WrongAnswerRecord
 import com.example.core.rememberStudyAudioPlayer
 import com.example.data.DailyNewsCatalog
@@ -46,6 +49,7 @@ import java.util.Locale
 fun DailyNewsScreen(
     featureStore: ScholarFeatureStore,
     plusStore: ScholarPlusStore? = null,
+    isOnline: Boolean = true,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -64,6 +68,9 @@ fun DailyNewsScreen(
     var selectedCategory by remember { mutableStateOf(NewsCategory.ALL) }
     var showSavedOnly by remember { mutableStateOf(false) }
     var showNewsQuiz by remember { mutableStateOf(false) }
+    var summaryItem by remember { mutableStateOf<DailyNewsItem?>(null) }
+    var summaryResult by remember { mutableStateOf<ArticleSummaryResult?>(null) }
+    var isSummarizing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
@@ -360,6 +367,20 @@ fun DailyNewsScreen(
                                 item = item,
                                 isSaved = isSaved,
                                 onSpeak = { player.toggle("dn_${item.id}", "${item.titleEn}. ${item.summaryEn}") },
+                                onSummarize = {
+                                    summaryItem = item
+                                    summaryResult = null
+                                    isSummarizing = true
+                                    scope.launch {
+                                        summaryResult = ArticleSummaryHelper.summarize(
+                                            title = item.titleEn,
+                                            body = item.summaryEn,
+                                            source = item.sourceName,
+                                            isOnline = isOnline
+                                        )
+                                        isSummarizing = false
+                                    }
+                                },
                                 onSaveHighlight = {
                                     val savedLater = plusStore?.toggleSavedNews(item.id) ?: true
                                     val saved = featureStore.addHighlight(
@@ -479,6 +500,40 @@ fun DailyNewsScreen(
             dismissButton = { TextButton(onClick = { showNewsQuiz = false }) { Text("Close") } }
         )
     }
+    if (summaryItem != null) {
+        val current = summaryItem!!
+        AlertDialog(
+            onDismissRequest = { summaryItem = null },
+            title = { Text("5-Bullet Summary / संक्षिप्त सारांश") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 360.dp)) {
+                    Text(current.titleEn, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    if (isSummarizing) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Summarizing EN + हिंदी...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        val res = summaryResult
+                        if (res != null) {
+                            Text("English Summary:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            res.bulletsEn.forEach { b -> Text("• $b", style = MaterialTheme.typography.bodySmall) }
+                            Spacer(Modifier.height(4.dp))
+                            Text("हिंदी सारांश:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            res.bulletsHi.forEach { b -> Text("• $b", style = MaterialTheme.typography.bodySmall) }
+                            if (res.likelyMcqEn.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("Likely Exam Q / संभावित प्रश्न:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                Text(res.likelyMcqEn, style = MaterialTheme.typography.bodySmall)
+                                if (res.likelyMcqHi.isNotBlank()) Text(res.likelyMcqHi, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { summaryItem = null }) { Text("Close / बंद करें") } }
+        )
+    }
 }
 
 @Composable
@@ -486,6 +541,7 @@ private fun DailyNewsCard(
     item: DailyNewsItem,
     isSaved: Boolean,
     onSpeak: () -> Unit,
+    onSummarize: () -> Unit,
     onSaveHighlight: () -> Unit,
     onShareCard: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -535,10 +591,17 @@ private fun DailyNewsCard(
                 Text(item.dateLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            val titleHiDisplay = remember(item.id, item.titleHi, item.titleEn) {
+                item.titleHi.ifBlank { TranslatorEngine.translateOffline(item.titleEn).translatedText }
+            }
+            val summaryHiDisplay = remember(item.id, item.summaryHi, item.summaryEn) {
+                item.summaryHi.ifBlank { TranslatorEngine.translateOffline(item.summaryEn.take(180)).translatedText }
+            }
+
             Text(item.titleEn, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            if (item.titleHi.isNotBlank()) {
+            if (titleHiDisplay.isNotBlank()) {
                 Text(
-                    item.titleHi,
+                    titleHiDisplay,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
@@ -546,9 +609,9 @@ private fun DailyNewsCard(
             }
 
             Text(item.summaryEn, style = MaterialTheme.typography.bodySmall)
-            if (item.summaryHi.isNotBlank() && !item.isLiveFetched) {
+            if (summaryHiDisplay.isNotBlank()) {
                 Text(
-                    item.summaryHi,
+                    summaryHiDisplay,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -560,7 +623,7 @@ private fun DailyNewsCard(
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
                 ) {
                     Text(
-                        "Exam Key: ${item.keyFact}",
+                        "Exam Key / मुख्य तथ्य: ${item.keyFact}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -579,6 +642,9 @@ private fun DailyNewsCard(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSummarize) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Summarize EN+HI", modifier = Modifier.size(19.dp))
+                    }
                     IconButton(onClick = onSpeak) {
                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Read aloud", modifier = Modifier.size(19.dp))
                     }

@@ -5,8 +5,7 @@ import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,58 +26,79 @@ sealed class LiveCaFetchResult {
 object BankersAddaLiveFetcher {
     const val SOURCE_PAGE_URL = "https://www.bankersadda.com/current-affairs/"
     private const val RSS_FEED_URL = "https://www.bankersadda.com/current-affairs/feed/"
-    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
     suspend fun fetchLatest(): LiveCaFetchResult = withContext(Dispatchers.IO) {
         val nowLabel = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
+        val collected = mutableListOf<LiveCaArticle>()
+        val activeSources = mutableListOf<String>()
+        var lastErr: String? = null
 
-        // 1. Primary: Fetch the requested BankersAdda Current Affairs HTML page
-        val htmlResult = runCatching {
-            val html = downloadText(SOURCE_PAGE_URL)
+        // 1. Primary: Fetch BankersAdda Current Affairs HTML page
+        runCatching {
+            val html = ReliableFeedHttp.downloadText(SOURCE_PAGE_URL)
             parseHtmlArticles(html)
-        }.getOrNull().orEmpty()
+        }.onSuccess { list ->
+            if (list.isNotEmpty()) {
+                collected.addAll(list)
+                activeSources += "BankersAdda Web"
+            }
+        }.onFailure { lastErr = it.localizedMessage }
 
-        if (htmlResult.isNotEmpty()) {
-            return@withContext LiveCaFetchResult.Success(
-                articles = htmlResult,
-                sourceLabel = "Live • bankersadda.com/current-affairs",
+        // 2. Fallback: BankersAdda RSS feed
+        if (collected.isEmpty()) {
+            runCatching {
+                val xml = ReliableFeedHttp.downloadText(RSS_FEED_URL)
+                parseRssArticles(xml)
+            }.onSuccess { list ->
+                if (list.isNotEmpty()) {
+                    collected.addAll(list)
+                    activeSources += "BankersAdda RSS"
+                }
+            }.onFailure { if (lastErr == null) lastErr = it.localizedMessage }
+        }
+
+        // 3. Multi-source live fallback: PIB India + Indian Express + Google News Current Affairs RSS
+        val fallbacks = listOf(
+            "PIB India" to "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+            "The Hindu" to "https://www.thehindu.com/news/national/feeder/default.rss",
+            "Current Affairs RSS" to "https://news.google.com/rss/search?q=${URLEncoder.encode("site:bankersadda.com OR current affairs India UPSC SSC banking", "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+        )
+        for ((label, url) in fallbacks) {
+            if (collected.size >= 30) break
+            runCatching {
+                val xml = ReliableFeedHttp.downloadText(url)
+                ReliableFeedHttp.parseRssOrAtom(xml, maxItems = 12).map { entry ->
+                    LiveCaArticle(
+                        id = "live_${label.hashCode()}_${(entry.link.ifBlank { entry.title }).hashCode()}",
+                        title = entry.title.substringBeforeLast(" - ").trim(),
+                        summary = entry.description.take(220).ifBlank { "Tap 'Open Source' to read full update from $label." },
+                        dateLabel = entry.pubDate.take(16).ifBlank { "Latest" },
+                        url = entry.link.ifBlank { SOURCE_PAGE_URL },
+                        category = label
+                    )
+                }
+            }.onSuccess { list ->
+                if (list.isNotEmpty()) {
+                    collected.addAll(list)
+                    activeSources += label
+                }
+            }.onFailure { if (lastErr == null) lastErr = it.localizedMessage }
+        }
+
+        val seen = mutableSetOf<String>()
+        val deduped = collected.filter { seen.add(it.title.trim().lowercase(Locale.US).take(55)) }.take(40)
+
+        if (deduped.isNotEmpty()) {
+            LiveCaFetchResult.Success(
+                articles = deduped,
+                sourceLabel = "Live • ${activeSources.distinct().joinToString(" + ")}",
                 timestampLabel = nowLabel
             )
-        }
-
-        // 2. Fallback: Fetch BankersAdda Current Affairs structured RSS feed
-        val rssResult = runCatching {
-            val xml = downloadText(RSS_FEED_URL)
-            parseRssArticles(xml)
-        }
-        val rssItems = rssResult.getOrNull().orEmpty()
-        if (rssItems.isNotEmpty()) {
-            return@withContext LiveCaFetchResult.Success(
-                articles = rssItems,
-                sourceLabel = "Live RSS • bankersadda.com/current-affairs",
+        } else {
+            LiveCaFetchResult.Failed(
+                reason = lastErr ?: "No articles parsed (offline or sources temporarily unreachable)",
                 timestampLabel = nowLabel
             )
-        }
-
-        val err = rssResult.exceptionOrNull()?.localizedMessage ?: "No articles parsed (site may be temporarily unreachable offline)"
-        LiveCaFetchResult.Failed(reason = err, timestampLabel = nowLabel)
-    }
-
-    private fun downloadText(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 12_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-        }
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code from source")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
         }
     }
 

@@ -25,14 +25,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ArticleSummaryHelper
+import com.example.core.ArticleSummaryResult
 import com.example.core.HinduSection
 import com.example.core.PrintableSheetExporter
 import com.example.core.ScholarFeatureStore
 import com.example.core.ScholarPlusStore
 import com.example.core.StudyCardImageSharer
 import com.example.core.StudyHighlight
+import com.example.core.TheHinduArticle
 import com.example.core.TheHinduFetchResult
 import com.example.core.TheHinduLiveFetcher
+import com.example.core.TranslatorEngine
 import com.example.core.rememberStudyAudioPlayer
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -42,6 +46,7 @@ import java.util.Locale
 fun TheHinduNewsScreen(
     featureStore: ScholarFeatureStore,
     plusStore: ScholarPlusStore,
+    isOnline: Boolean = true,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -59,6 +64,9 @@ fun TheHinduNewsScreen(
     var search by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var fetchError by remember { mutableStateOf<String?>(null) }
+    var summaryArt by remember { mutableStateOf<TheHinduArticle?>(null) }
+    var summaryResult by remember { mutableStateOf<ArticleSummaryResult?>(null) }
+    var isSummarizing by remember { mutableStateOf(false) }
 
     val triggerFetch: () -> Unit = {
         if (!isRefreshing) {
@@ -249,16 +257,29 @@ fun TheHinduNewsScreen(
                                     }
                                     Text(art.dateLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                val titleHi = remember(art.id, art.title) { TranslatorEngine.translateOffline(art.title).translatedText }
                                 Text(art.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(titleHi, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                                 Text(art.summary, style = MaterialTheme.typography.bodySmall)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    IconButton(onClick = {
+                                        summaryArt = art
+                                        summaryResult = null
+                                        isSummarizing = true
+                                        scope.launch {
+                                            summaryResult = ArticleSummaryHelper.summarize(art.title, art.summary, "The Hindu • ${art.section.labelEn}", isOnline)
+                                            isSummarizing = false
+                                        }
+                                    }) {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Summarize EN+HI", modifier = Modifier.size(20.dp))
+                                    }
                                     IconButton(onClick = { player.toggle(art.id, "${art.title}. ${art.summary}") }) {
                                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Read aloud", modifier = Modifier.size(20.dp))
                                     }
                                     IconButton(onClick = {
                                         val added = plusStore.toggleSavedNews(art.id)
                                         if (added) {
-                                            featureStore.addHighlight(StudyHighlight("hl_${art.id}", "The Hindu • ${art.section.labelEn}", art.title, art.summary, ""))
+                                            featureStore.addHighlight(StudyHighlight("hl_${art.id}", "The Hindu • ${art.section.labelEn}", art.title, art.summary, titleHi))
                                         }
                                         onShowMessage(if (added) "Saved to Read Later & Highlights" else "Removed from Read Later")
                                     }) {
@@ -266,7 +287,7 @@ fun TheHinduNewsScreen(
                                     }
                                     IconButton(onClick = {
                                         StudyCardImageSharer.shareStudyCard(
-                                            context, "The Hindu • ${art.section.labelEn}", art.title, art.section.labelHi, art.summary, "", art.dateLabel
+                                            context, "The Hindu • ${art.section.labelEn}", art.title, art.section.labelHi, art.summary, titleHi, art.dateLabel
                                         ).onFailure { onShowMessage("Share card failed: ${it.localizedMessage}") }
                                     }) {
                                         Icon(Icons.Rounded.Image, contentDescription = "Share as card", modifier = Modifier.size(20.dp))
@@ -283,5 +304,40 @@ fun TheHinduNewsScreen(
                 }
             }
         }
+    }
+
+    if (summaryArt != null) {
+        val current = summaryArt!!
+        AlertDialog(
+            onDismissRequest = { summaryArt = null },
+            title = { Text("5-Bullet Summary / संक्षिप्त सारांश") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 360.dp)) {
+                    Text(current.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    if (isSummarizing) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Summarizing EN + हिंदी...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        val res = summaryResult
+                        if (res != null) {
+                            Text("English Summary:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            res.bulletsEn.forEach { b -> Text("• $b", style = MaterialTheme.typography.bodySmall) }
+                            Spacer(Modifier.height(4.dp))
+                            Text("हिंदी सारांश:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            res.bulletsHi.forEach { b -> Text("• $b", style = MaterialTheme.typography.bodySmall) }
+                            if (res.likelyMcqEn.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("Likely Exam Q / संभावित प्रश्न:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                                Text(res.likelyMcqEn, style = MaterialTheme.typography.bodySmall)
+                                if (res.likelyMcqHi.isNotBlank()) Text(res.likelyMcqHi, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { summaryArt = null }) { Text("Close / बंद करें") } }
+        )
     }
 }

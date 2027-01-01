@@ -2,19 +2,18 @@ package com.example.core
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class JobAlertCategory(val labelEn: String, val labelHi: String, val url: String) {
-    ALL("All Alerts", "सभी अलर्ट", "https://www.freejobalert.com/"),
-    LATEST("Latest Jobs", "नई भर्तियाँ", "https://www.freejobalert.com/latest-notifications/"),
-    RAJASTHAN("Rajasthan Jobs", "राजस्थान भर्ती", "https://www.freejobalert.com/rajasthan-government-jobs/"),
-    ADMIT_CARD("Admit Card", "प्रवेश पत्र", "https://www.freejobalert.com/admit-card/"),
-    RESULTS("Results", "परिणाम", "https://www.freejobalert.com/results/"),
-    BANK_RAIL("Bank / Railway", "बैंक / रेलवे", "https://www.freejobalert.com/railway-jobs/")
+enum class JobAlertCategory(val labelEn: String, val labelHi: String, val url: String, val searchQuery: String) {
+    ALL("All Alerts", "सभी अलर्ट", "https://www.freejobalert.com/", "FreeJobAlert OR SarkariResult OR RSSB OR RPSC OR SSC OR RRB recruitment 2026 2027"),
+    LATEST("Latest Jobs", "नई भर्तियाँ", "https://www.freejobalert.com/latest-notifications/", "India government job notification recruitment apply online 2026 2027"),
+    RAJASTHAN("Rajasthan Jobs", "राजस्थान भर्ती", "https://www.freejobalert.com/rajasthan-government-jobs/", "Rajasthan government job RSSB RPSC CET vacancy 2026 2027"),
+    ADMIT_CARD("Admit Card", "प्रवेश पत्र", "https://www.freejobalert.com/admit-card/", "admit card hall ticket RSSB SSC RRB IBPS exam 2026 2027"),
+    RESULTS("Results", "परिणाम", "https://www.freejobalert.com/results/", "exam result merit list cut off RSSB RPSC SSC RRB IBPS 2026 2027"),
+    BANK_RAIL("Bank / Railway", "बैंक / रेलवे", "https://www.freejobalert.com/railway-jobs/", "RRB railway OR IBPS OR SBI bank recruitment notification 2026 2027")
 }
 
 data class JobNotificationItem(
@@ -42,13 +41,19 @@ sealed class JobAlertFetchResult {
 }
 
 object FreeJobAlertFetcher {
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    private const val FREEJOBALERT_RSS = "https://www.freejobalert.com/feed/"
+    private const val SARKARIRESULT_FEED = "https://www.sarkariresult.com/feed/"
+    private const val EMPLOYMENT_NEWS_SEARCH = "site:employmentnews.gov.in OR site:freejobalert.com OR site:sarkariresult.com recruitment 2026 2027"
 
     suspend fun fetchNotifications(category: JobAlertCategory = JobAlertCategory.ALL): JobAlertFetchResult =
         withContext(Dispatchers.IO) {
             val nowLabel = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
-            val urls = if (category == JobAlertCategory.ALL) {
+            val all = mutableListOf<JobNotificationItem>()
+            val sourcesUsed = mutableListOf<String>()
+            val errors = mutableListOf<String>()
+
+            // 1. Primary: FreeJobAlert HTML pages
+            val htmlTargets = if (category == JobAlertCategory.ALL) {
                 listOf(
                     JobAlertCategory.LATEST to JobAlertCategory.LATEST.url,
                     JobAlertCategory.RAJASTHAN to JobAlertCategory.RAJASTHAN.url,
@@ -59,16 +64,85 @@ object FreeJobAlertFetcher {
                 listOf(category to category.url)
             }
 
-            val all = mutableListOf<JobNotificationItem>()
-            var lastErr: String? = null
-
-            for ((cat, targetUrl) in urls) {
+            var fjaCount = 0
+            for ((cat, targetUrl) in htmlTargets) {
                 runCatching {
-                    val html = downloadText(targetUrl)
+                    val html = ReliableFeedHttp.downloadText(targetUrl)
                     parseHtmlNotifications(html, cat)
                 }.onSuccess { list ->
-                    all.addAll(list.take(if (category == JobAlertCategory.ALL) 10 else 25))
-                }.onFailure { lastErr = it.localizedMessage }
+                    val take = list.take(if (category == JobAlertCategory.ALL) 8 else 20)
+                    if (take.isNotEmpty()) {
+                        all.addAll(take)
+                        fjaCount += take.size
+                    }
+                }.onFailure { errors += "FreeJobAlert: ${it.localizedMessage}" }
+            }
+            if (fjaCount > 0) sourcesUsed += "FreeJobAlert"
+
+            // 2. FreeJobAlert RSS feed
+            if (fjaCount == 0) {
+                runCatching {
+                    val xml = ReliableFeedHttp.downloadText(FREEJOBALERT_RSS)
+                    parseFeedNotifications(xml, category, "FreeJobAlert RSS")
+                }.onSuccess { list ->
+                    if (list.isNotEmpty()) {
+                        all.addAll(list)
+                        sourcesUsed += "FreeJobAlert RSS"
+                    }
+                }.onFailure { errors += "FJA RSS: ${it.localizedMessage}" }
+            }
+
+            // 3. SarkariResult RSS feed
+            runCatching {
+                val xml = ReliableFeedHttp.downloadText(SARKARIRESULT_FEED)
+                parseFeedNotifications(xml, category, "SarkariResult")
+            }.onSuccess { list ->
+                if (list.isNotEmpty()) {
+                    all.addAll(list.take(15))
+                    sourcesUsed += "SarkariResult"
+                }
+            }.onFailure { errors += "SarkariResult: ${it.localizedMessage}" }
+
+            // 4. Reliable Google News India Govt Jobs RSS (always reachable, bypasses Cloudflare)
+            val queries = if (category == JobAlertCategory.ALL) {
+                listOf(
+                    JobAlertCategory.LATEST to category.searchQuery,
+                    JobAlertCategory.RAJASTHAN to JobAlertCategory.RAJASTHAN.searchQuery,
+                    JobAlertCategory.ADMIT_CARD to JobAlertCategory.ADMIT_CARD.searchQuery,
+                    JobAlertCategory.RESULTS to JobAlertCategory.RESULTS.searchQuery
+                )
+            } else {
+                listOf(category to category.searchQuery)
+            }
+
+            var gNewsCount = 0
+            for ((cat, q) in queries) {
+                runCatching {
+                    val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(q, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+                    val xml = ReliableFeedHttp.downloadText(rssUrl)
+                    parseFeedNotifications(xml, cat, "Job Portal Feed")
+                }.onSuccess { list ->
+                    val take = list.take(if (category == JobAlertCategory.ALL) 8 else 20)
+                    if (take.isNotEmpty()) {
+                        all.addAll(take)
+                        gNewsCount += take.size
+                    }
+                }.onFailure { errors += "Jobs RSS: ${it.localizedMessage}" }
+            }
+            if (gNewsCount > 0) sourcesUsed += "Live Jobs RSS"
+
+            // 5. Extra fallback query for Employment News / FreeJobAlert / SarkariResult
+            if (all.size < 8) {
+                runCatching {
+                    val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(EMPLOYMENT_NEWS_SEARCH, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+                    val xml = ReliableFeedHttp.downloadText(rssUrl)
+                    parseFeedNotifications(xml, category, "Employment News")
+                }.onSuccess { list ->
+                    if (list.isNotEmpty()) {
+                        all.addAll(list.take(15))
+                        sourcesUsed += "Employment News"
+                    }
+                }
             }
 
             val seen = mutableSetOf<String>()
@@ -79,32 +153,44 @@ object FreeJobAlertFetcher {
             if (deduped.isNotEmpty()) {
                 JobAlertFetchResult.Success(
                     items = deduped,
-                    sourceLabel = "freejobalert.com",
+                    sourceLabel = sourcesUsed.distinct().joinToString(" + "),
                     timestampLabel = nowLabel
                 )
             } else {
                 JobAlertFetchResult.Failed(
-                    reason = lastErr ?: "Could not reach freejobalert.com right now.",
+                    reason = errors.firstOrNull() ?: "Could not reach job notification feeds right now.",
                     timestampLabel = nowLabel
                 )
             }
         }
 
-    private fun downloadText(urlStr: String): String {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-        }
-        return try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
+    internal fun parseFeedNotifications(
+        xml: String,
+        defaultCategory: JobAlertCategory,
+        defaultBoard: String
+    ): List<JobNotificationItem> {
+        val entries = ReliableFeedHttp.parseRssOrAtom(xml, maxItems = 25)
+        val dateRegex = Regex("(\\d{1,2}[-/]\\d{1,2}[-/]20\\d{2}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+20\\d{2})")
+        return entries.mapNotNull { entry ->
+            val cleanTitle = entry.title.substringBeforeLast(" - ").trim()
+            val lower = cleanTitle.lowercase(Locale.US)
+            if (cleanTitle.length < 14) return@mapNotNull null
+            val isNoise = listOf("privacy policy", "contact us", "login", "subscribe").any { lower.contains(it) }
+            if (isNoise) return@mapNotNull null
+            val dateFound = dateRegex.find(entry.description)?.value
+                ?: dateRegex.find(cleanTitle)?.value
+                ?: entry.pubDate.take(16).ifBlank { "Check notice" }
+            val board = inferBoard(cleanTitle).let { if (it == "Govt Notification") defaultBoard else it }
+            JobNotificationItem(
+                id = "feed_${(entry.link.ifBlank { cleanTitle }).hashCode()}",
+                title = cleanTitle,
+                board = board,
+                qualification = inferQualification(lower),
+                lastDate = dateFound,
+                category = inferCategory(lower, defaultCategory),
+                url = entry.link.ifBlank { defaultCategory.url },
+                isLiveFetched = true
+            )
         }
     }
 
@@ -112,7 +198,7 @@ object FreeJobAlertFetcher {
         val found = mutableListOf<JobNotificationItem>()
         val seen = mutableSetOf<String>()
         val anchorRegex = Regex(
-            pattern = "<a[^>]*href=\"(https?://(?:www\\.)?freejobalert\\.com/[^\"]+)\"[^>]*>(.*?)</a>",
+            pattern = "<a[^>]*href=[\"'](https?://(?:www\\.)?freejobalert\\.com/[^\"']+)[\"'][^>]*>(.*?)</a>",
             options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
         val dateRegex = Regex("(\\d{1,2}[-/]\\d{1,2}[-/]20\\d{2}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+20\\d{2})")
@@ -120,7 +206,7 @@ object FreeJobAlertFetcher {
         anchorRegex.findAll(html).forEach { m ->
             if (found.size >= 30) return@forEach
             val url = m.groupValues[1].trim()
-            val text = cleanText(m.groupValues[2])
+            val text = ReliableFeedHttp.cleanText(m.groupValues[2])
             if (text.length < 18 || text.length > 140) return@forEach
             val lower = text.lowercase(Locale.US)
             val isNoise = listOf(
@@ -139,24 +225,27 @@ object FreeJobAlertFetcher {
                 (m.range.last + 260).coerceAtMost(html.length)
             )
             val dateMatch = dateRegex.find(tail)?.value ?: dateRegex.find(text)?.value ?: "Check notice"
-            val inferredCat = inferCategory(lower, defaultCategory)
-            val board = inferBoard(text)
 
             found += JobNotificationItem(
                 id = "fja_${url.hashCode()}",
                 title = text,
-                board = board,
-                qualification = if (lower.contains("graduate") || lower.contains("degree")) "Graduate"
-                    else if (lower.contains("12th") || lower.contains("10+2")) "10+2"
-                    else if (lower.contains("10th")) "10th Pass"
-                    else "See notice",
+                board = inferBoard(text),
+                qualification = inferQualification(lower),
                 lastDate = dateMatch,
-                category = inferredCat,
+                category = inferCategory(lower, defaultCategory),
                 url = url,
                 isLiveFetched = true
             )
         }
         return found
+    }
+
+    private fun inferQualification(lower: String): String = when {
+        lower.contains("graduate") || lower.contains("degree") || lower.contains("b.tech") -> "Graduate / स्नातक"
+        lower.contains("12th") || lower.contains("10+2") || lower.contains("inter") -> "10+2 / 12वीं"
+        lower.contains("10th") || lower.contains("matric") -> "10th Pass / 10वीं"
+        lower.contains("iti") || lower.contains("diploma") -> "ITI / Diploma"
+        else -> "See notice / अधिसूचना देखें"
     }
 
     private fun inferCategory(lower: String, fallback: JobAlertCategory): JobAlertCategory = when {
@@ -169,23 +258,15 @@ object FreeJobAlertFetcher {
 
     private fun inferBoard(title: String): String = when {
         title.contains("RSSB", true) || title.contains("RSMSSB", true) -> "RSSB Rajasthan"
-        title.contains("RPSC", true) -> "RPSC"
-        title.contains("RRB", true) -> "Railway (RRB)"
+        title.contains("RPSC", true) -> "RPSC Rajasthan"
+        title.contains("RRB", true) || title.contains("Railway", true) -> "Railway (RRB)"
         title.contains("SSC", true) -> "SSC"
         title.contains("IBPS", true) -> "IBPS"
         title.contains("SBI", true) -> "SBI"
         title.contains("UPSC", true) -> "UPSC"
         title.contains("VMOU", true) -> "VMOU Kota"
         title.contains("Police", true) -> "Police Recruitment"
+        title.contains("Navy", true) || title.contains("Army", true) || title.contains("Air Force", true) -> "Defence"
         else -> "Govt Notification"
     }
-
-    private fun cleanText(raw: String): String =
-        raw.replace(Regex("<[^>]+>"), " ")
-            .replace("&amp;", "&")
-            .replace("&nbsp;", " ")
-            .replace("&#39;", "'")
-            .replace("&quot;", "\"")
-            .replace(Regex("\\s+"), " ")
-            .trim()
 }
