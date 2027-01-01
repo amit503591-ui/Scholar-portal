@@ -38,6 +38,9 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Radar
@@ -298,6 +301,15 @@ fun HomeScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (lastReadEntry.detailLabel.isNotBlank()) {
+                                    Text(
+                                        lastReadEntry.detailLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Resume", tint = MaterialTheme.colorScheme.secondary)
                         }
@@ -328,6 +340,57 @@ fun HomeScreen(
                             Text("Available on Home page • अंग्रेज़ी ⇄ हिंदी त्वरित अनुवाद", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
                         }
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open Translator", tint = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+            }
+
+            // Photo Resizer, Resume Maker, Img ⇄ PDF & Mobile Print Utility Suite
+            item(key = "home_doc_photo_pdf_suite") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Forms, Resume, PDF & Print / फ़ोटो, रिज़्यूमे, PDF व प्रिंट",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.PhotoSizeSelectLarge,
+                            title = "Photo Resizer",
+                            subtitle = "px व KB आकार प्रीसेट",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.PHOTO_RESIZER) },
+                            modifier = Modifier.weight(1f).testTag("tool_photo_resizer_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Description,
+                            title = "Resume Maker",
+                            subtitle = "PDF/फ़ोटो/कैमरा से CV",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.RESUME_MAKER) },
+                            modifier = Modifier.weight(1f).testTag("tool_resume_maker_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.PictureAsPdf,
+                            title = "Img ⇄ PDF",
+                            subtitle = "KB/MB कन्वर्टर",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.IMAGE_PDF_CONVERTER) },
+                            modifier = Modifier.weight(1f).testTag("tool_img_pdf_converter_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Print,
+                            title = "Mobile Print",
+                            subtitle = "Wi-Fi/USB • A4/A3 • B&W",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.MOBILE_PRINT) },
+                            modifier = Modifier.weight(1f).testTag("tool_mobile_print_tile")
+                        )
                     }
                 }
             }
@@ -1838,6 +1901,15 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                    QuickToolCard(
+                        icon = Icons.Rounded.MenuBook,
+                        title = "Advance Content Vault — 26 Bilingual Packs",
+                        subtitle = "उन्नत अध्ययन कोष • 150 नोट्स • Auto Quiz (CET/RPSC/NTPC/SSC/PGDCA/BLIS)",
+                        tint = MaterialTheme.colorScheme.primary,
+                        container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        onClick = { onOpenToolOverlay(ActiveToolOverlay.ADVANCE_CONTENT_VAULT) },
+                        modifier = Modifier.fillMaxWidth().testTag("tool_advance_vault_tile")
+                    )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickToolCard(
                             icon = Icons.Rounded.Quiz,
@@ -1958,6 +2030,135 @@ fun HomeScreen(
                             }
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                         }
+                    }
+                }
+            }
+
+            // Deep Reference & Interactive Labs (12 New Bilingual Features & Content Packs)
+            item(key = "home_deep_labs_hub") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Deep Reference & Interactive Labs / विशेष अध्ययन व अभ्यास लैब",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Map,
+                            title = "Map Quiz Atlas",
+                            subtitle = "मानचित्र • Raj & India",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.MAP_QUIZ_ATLAS) },
+                            modifier = Modifier.weight(1f).testTag("tool_map_quiz_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.Radar,
+                            title = "Adaptive Mock",
+                            subtitle = "कमज़ोर-विषय अभ्यास",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.ADAPTIVE_MOCK_ENGINE) },
+                            modifier = Modifier.weight(1f).testTag("tool_adaptive_mock_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.CompareArrows,
+                            title = "Comparison Tables",
+                            subtitle = "तुलनात्मक सारणियाँ (10)",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.COMPARISON_MATRICES) },
+                            modifier = Modifier.weight(1f).testTag("tool_comparison_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.FactCheck,
+                            title = "Elimination Coach",
+                            subtitle = "विकल्प विलोपन ट्रिक्स",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.ELIMINATION_COACH) },
+                            modifier = Modifier.weight(1f).testTag("tool_elimination_coach_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.Headphones,
+                            title = "Podcasts",
+                            subtitle = "ऑडियो पाठ",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.AUDIO_PODCAST_PLAYER) },
+                            modifier = Modifier.weight(1f).testTag("tool_podcasts_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.AccountBalance,
+                            title = "Polity Digest",
+                            subtitle = "संविधान व वाद",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CONSTITUTION_DIGEST) },
+                            modifier = Modifier.weight(1f).testTag("tool_constitution_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Work,
+                            title = "Raj Economy",
+                            subtitle = "प्रशासन व योजना",
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.RAJ_ADMIN_ECONOMY) },
+                            modifier = Modifier.weight(1f).testTag("tool_raj_admin_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactHubTile(
+                            icon = Icons.Rounded.Analytics,
+                            title = "DI & Logic",
+                            subtitle = "ग्राफ व तर्क",
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.REASONING_DI_LAB) },
+                            modifier = Modifier.weight(1f).testTag("tool_di_lab_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Science,
+                            title = "Sci & CS Lab",
+                            subtitle = "आरेख व SQL",
+                            container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.SCIENCE_DIAGRAMS_LAB) },
+                            modifier = Modifier.weight(1f).testTag("tool_science_lab_tile")
+                        )
+                        CompactHubTile(
+                            icon = Icons.Rounded.Translate,
+                            title = "Word Pairs",
+                            subtitle = "शब्द-युग्म",
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.CONFUSABLE_HINDI_ENG) },
+                            modifier = Modifier.weight(1f).testTag("tool_confusable_tile")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickToolCard(
+                            icon = Icons.Rounded.Public,
+                            title = "Environment Hub",
+                            subtitle = "पर्यावरण • Ramsar • AQI",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            container = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.52f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.ENVIRONMENT_ECOLOGY_HUB) },
+                            modifier = Modifier.weight(1f).testTag("tool_env_hub_tile")
+                        )
+                        QuickToolCard(
+                            icon = Icons.Rounded.EditNote,
+                            title = "Descriptive Eval",
+                            subtitle = "निबंध/पत्र मूल्यांकन",
+                            tint = MaterialTheme.colorScheme.primary,
+                            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+                            onClick = { onOpenToolOverlay(ActiveToolOverlay.DESCRIPTIVE_EVALUATOR) },
+                            modifier = Modifier.weight(1f).testTag("tool_desc_eval_tile")
+                        )
                     }
                 }
             }

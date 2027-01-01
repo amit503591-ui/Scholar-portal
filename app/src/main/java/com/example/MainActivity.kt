@@ -138,6 +138,23 @@ import com.example.ui.screens.StatementDrillScreen
 import com.example.ui.screens.StudyCountdownPlannerScreen
 import com.example.ui.screens.TrendAnalyzerScreen
 import com.example.ui.screens.VoiceNotesCaptureScreen
+import com.example.ui.screens.AdaptiveMockEngineScreen
+import com.example.ui.screens.AdvanceContentVaultScreen
+import com.example.ui.screens.AudioPodcastPlayerScreen
+import com.example.ui.screens.ComparisonMatricesScreen
+import com.example.ui.screens.ConfusableHindiEngScreen
+import com.example.ui.screens.ConstitutionDigestScreen
+import com.example.ui.screens.DescriptiveEvaluatorScreen
+import com.example.ui.screens.EliminationCoachScreen
+import com.example.ui.screens.EnvironmentEcologyHubScreen
+import com.example.ui.screens.MapQuizAtlasScreen
+import com.example.ui.screens.RajAdminEconomyScreen
+import com.example.ui.screens.ReasoningDiLabScreen
+import com.example.ui.screens.ScienceDiagramsLabScreen
+import com.example.ui.screens.ImagePdfConverterScreen
+import com.example.ui.screens.MobilePrintScreen
+import com.example.ui.screens.PhotoResizerScreen
+import com.example.ui.screens.ResumeMakerScreen
 import com.example.ui.screens.WeakTopicRadarScreen
 import com.example.ui.screens.SyllabusTrackerScreen
 import com.example.ui.screens.TrackerAndDoubtsScreen
@@ -343,7 +360,13 @@ private fun ScholarDeskApp(
 
     LaunchedEffect(activeOverlay) {
         activeOverlay?.let { ov ->
-            LastReadTracker.record(context, ov)
+            val existing = LastReadTracker.state.value?.takeIf { it.overlay == ov }
+            LastReadTracker.record(
+                context = context,
+                overlay = ov,
+                detailLabel = existing?.detailLabel.orEmpty(),
+                itemIndex = existing?.itemIndex ?: 0
+            )
         }
     }
 
@@ -807,6 +830,67 @@ private fun ScholarDeskApp(
                             ActiveToolOverlay.OFFLINE_BACKUP_HUB -> OfflineBackupHubScreen(
                                 featureStore = featureStore,
                                 plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.MAP_QUIZ_ATLAS -> MapQuizAtlasScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.ADAPTIVE_MOCK_ENGINE -> AdaptiveMockEngineScreen(
+                                featureStore = featureStore,
+                                plusStore = plusStore,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.COMPARISON_MATRICES -> ComparisonMatricesScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.ELIMINATION_COACH -> EliminationCoachScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.AUDIO_PODCAST_PLAYER -> AudioPodcastPlayerScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.CONSTITUTION_DIGEST -> ConstitutionDigestScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.RAJ_ADMIN_ECONOMY -> RajAdminEconomyScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.REASONING_DI_LAB -> ReasoningDiLabScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.SCIENCE_DIAGRAMS_LAB -> ScienceDiagramsLabScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.CONFUSABLE_HINDI_ENG -> ConfusableHindiEngScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.ENVIRONMENT_ECOLOGY_HUB -> EnvironmentEcologyHubScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.DESCRIPTIVE_EVALUATOR -> DescriptiveEvaluatorScreen(
+                                onBack = { activeOverlay = null }
+                            )
+                            ActiveToolOverlay.PHOTO_RESIZER -> PhotoResizerScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.RESUME_MAKER -> ResumeMakerScreen(
+                                aiService = aiService,
+                                isOnline = isOnline,
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.IMAGE_PDF_CONVERTER -> ImagePdfConverterScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.MOBILE_PRINT -> MobilePrintScreen(
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                            ActiveToolOverlay.ADVANCE_CONTENT_VAULT -> AdvanceContentVaultScreen(
                                 onBack = { activeOverlay = null },
                                 onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )

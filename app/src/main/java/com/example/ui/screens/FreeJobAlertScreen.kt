@@ -49,9 +49,20 @@ fun FreeJobAlertScreen(
     val syncLabel by plusStore.jobSyncLabel.collectAsStateWithLifecycle()
 
     var selectedCat by remember { mutableStateOf(JobAlertCategory.ALL) }
+    var selectedQualification by remember { mutableStateOf("All") }
     var search by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var fetchError by remember { mutableStateOf<String?>(null) }
+
+    val qualificationOptions = remember {
+        listOf(
+            "All" to "All / सभी",
+            "12th" to "12th / इंटरमीडिएट",
+            "Graduate" to "Graduate / स्नातक",
+            "PGDCA" to "PGDCA / कंप्यूटर",
+            "BLIS" to "BLIS / पुस्तकालय"
+        )
+    }
 
     val triggerFetch: () -> Unit = {
         if (!isRefreshing) {
@@ -78,12 +89,20 @@ fun FreeJobAlertScreen(
         }
     }
 
-    val filtered = remember(cached, selectedCat, search) {
+    val filtered = remember(cached, selectedCat, selectedQualification, search) {
         val q = search.trim().lowercase(Locale.US)
         cached.filter { j ->
             val inCat = selectedCat == JobAlertCategory.ALL || j.category == selectedCat
-            val inSearch = q.isEmpty() || j.title.lowercase(Locale.US).contains(q) || j.board.lowercase(Locale.US).contains(q)
-            inCat && inSearch
+            val hay = "${j.title} ${j.qualification} ${j.board}".lowercase(Locale.US)
+            val inQual = when (selectedQualification) {
+                "12th" -> hay.contains("12th") || hay.contains("10+2") || hay.contains("intermediate") || hay.contains("ldc") || hay.contains("constable") || hay.contains("clerk") || hay.contains("any")
+                "Graduate" -> hay.contains("graduat") || hay.contains("degree") || hay.contains("b.a") || hay.contains("b.sc") || hay.contains("b.com") || hay.contains("b.tech") || hay.contains("cgl") || hay.contains("cet") || hay.contains("ntpc") || hay.contains("any")
+                "PGDCA" -> hay.contains("pgdca") || hay.contains("computer") || hay.contains("rscit") || hay.contains("rs-cit") || hay.contains("bca") || hay.contains("mca") || hay.contains("it") || hay.contains("programmer") || hay.contains("suchna") || hay.contains("data entry")
+                "BLIS" -> hay.contains("blis") || hay.contains("librar") || hay.contains("mlis") || hay.contains("dlis") || hay.contains("pustak")
+                else -> true
+            }
+            val inSearch = q.isEmpty() || j.title.lowercase(Locale.US).contains(q) || j.board.lowercase(Locale.US).contains(q) || j.qualification.lowercase(Locale.US).contains(q)
+            inCat && inQual && inSearch
         }
     }
 
@@ -174,6 +193,30 @@ fun FreeJobAlertScreen(
                                 label = { Text(cat.labelEn) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("fja_cat_${cat.name.lowercase(Locale.US)}")
                             )
+                        }
+                    }
+                }
+
+                item(key = "fja_qual_chips") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Eligibility Auto-Match / योग्यता अनुसार फ़िल्टर:",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            qualificationOptions.forEach { (key, label) ->
+                                FilterChip(
+                                    selected = selectedQualification == key,
+                                    onClick = { selectedQualification = key },
+                                    label = { Text(label) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("fja_qual_${key.lowercase(Locale.US)}")
+                                )
+                            }
                         }
                     }
                 }

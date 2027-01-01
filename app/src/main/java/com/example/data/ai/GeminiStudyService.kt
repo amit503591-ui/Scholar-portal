@@ -1084,4 +1084,71 @@ class GeminiStudyService {
             quickMnemonic = root.optString("quickMnemonic", "").trim()
         )
     }
+
+    private val resumeSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "fullName" to Schema.string(description = "Candidate full name"),
+                "headline" to Schema.string(description = "Short target role or qualification headline"),
+                "email" to Schema.string(description = "Email address if present"),
+                "phone" to Schema.string(description = "Phone number if present"),
+                "address" to Schema.string(description = "City, district, state or address"),
+                "objective" to Schema.string(description = "Concise 1-2 sentence career objective"),
+                "education" to Schema.string(description = "Education entries separated by newlines"),
+                "skills" to Schema.string(description = "Comma-separated skills, tools, typing, computer courses"),
+                "experience" to Schema.string(description = "Experience, internships or projects separated by newlines"),
+                "certifications" to Schema.string(description = "Certificates, awards or exams separated by newlines"),
+                "languages" to Schema.string(description = "Languages known comma-separated")
+            )
+        )
+    }
+
+    private val primaryResumeModel by lazy { jsonModel(PRIMARY_MODEL, ThinkingLevel.LOW, resumeSchema, 4096) }
+    private val fallbackResumeModel by lazy { jsonModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, resumeSchema, 4096) }
+
+    suspend fun extractResumeFields(
+        extractedText: String,
+        images: List<Bitmap>
+    ): com.example.core.ResumeDraft {
+        val promptContent = content {
+            text(
+                """
+                You are an expert Indian resume and bio-data extractor.
+                Read all provided text and document/certificate/ID/photo images carefully.
+                Extract accurate factual details into the JSON fields below.
+                Leave a field empty "" if not present — NEVER invent fake degrees, employers, phone numbers, or emails.
+                Write a concise professional career objective only if the candidate's background is clear.
+                Format education, experience, and certifications with one clear line per item (separated by '\n').
+                """.trimIndent()
+            )
+            if (extractedText.isNotBlank()) {
+                text("\n--- EXTRACTED DOCUMENT TEXT ---\n${extractedText.take(18_000)}")
+            }
+            if (images.isNotEmpty()) {
+                text("\n--- UPLOADED DOCUMENT / PHOTO / PDF PAGE IMAGE(S) ---")
+                images.take(5).forEach { bmp -> image(bmp) }
+            }
+        }
+        val rawJson = runWithFallback(primaryResumeModel, fallbackResumeModel) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(promptContent).collect { buffer.append(it.text.orEmpty()) }
+            buffer.toString()
+        }
+        if (rawJson.isBlank()) throw IllegalStateException("Empty resume extraction response.")
+        val root = JSONObject(rawJson)
+        return com.example.core.ResumeDraft(
+            fullName = root.optString("fullName").trim(),
+            headline = root.optString("headline").trim(),
+            email = root.optString("email").trim(),
+            phone = root.optString("phone").trim(),
+            address = root.optString("address").trim(),
+            objective = root.optString("objective").trim(),
+            education = root.optString("education").trim(),
+            skills = root.optString("skills").trim(),
+            experience = root.optString("experience").trim(),
+            certifications = root.optString("certifications").trim(),
+            languages = root.optString("languages").trim().ifBlank { "Hindi, English" }
+        )
+    }
 }
+

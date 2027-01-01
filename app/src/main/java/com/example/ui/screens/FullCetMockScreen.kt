@@ -57,6 +57,17 @@ object Cet150MockGenerator {
         SmartRevisionCatalogs.aug2026Quiz.forEach { add("computer_ca", "Current Affairs", it) }
         SmartRevisionCatalogs.nov2026Quiz.forEach { add("computer_ca", "Current Affairs", it) }
         SmartRevisionCatalogs.lightningDrillBank.forEach { add("scitech_health", "Rapid GK & Sci", it) }
+        com.example.data.AdvanceContentHub.mcqsForExam("CET").forEach { graded ->
+            val key = when (graded.mcq.subject) {
+                "Rajasthan GK" -> "history_culture"
+                "Polity & Economy" -> "polity_economy"
+                "General Science" -> "scitech_health"
+                "Computer GK" -> "computer_ca"
+                "Hindi & English" -> "hindi_english"
+                else -> "geography"
+            }
+            add(key, "Advance • ${graded.mcq.subject}", graded.mcq)
+        }
 
         // District factual MCQs (unique 41 districts!)
         val dists = RajasthanDistrictsCatalog.districts

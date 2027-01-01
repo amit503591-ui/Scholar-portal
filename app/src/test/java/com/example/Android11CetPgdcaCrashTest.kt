@@ -720,7 +720,231 @@ class Android11CetPgdcaCrashTest {
         composeRule.onNodeWithTag("start_custom_mock_btn").performClick()
         composeRule.waitForIdle()
     }
-}
 
+    @Test
+    fun `deep content and policy catalogs are complete and bilingual`() {
+        val deep = com.example.data.ScholarDeepContentCatalog
+        assertTrue("Expected >= 18 map pins", deep.mapPins.size >= 18)
+        assertTrue("Expected 10 Rajasthan pins", deep.mapPins.count { it.region == "Rajasthan" } == 10)
+        assertTrue("Expected 8 India pins", deep.mapPins.count { it.region == "India" } == 8)
+        assertTrue("Expected all map pins bilingual", deep.mapPins.all { it.nameEn.isNotBlank() && it.nameHi.isNotBlank() && it.clueEn.isNotBlank() && it.clueHi.isNotBlank() })
+        assertEquals(10, deep.comparisonMatrices.size)
+        assertEquals(4, deep.eliminationCoachItems.size)
+        assertEquals(5, deep.podcastEpisodes.size)
+        assertEquals(12, deep.confusablePairs.size)
+        assertEquals(4, deep.scienceDiagrams.size)
+        assertEquals(4, deep.computerPracticalMcqs.size)
+
+        val policy = com.example.data.ScholarPolicyAndEnvCatalog
+        assertEquals(23, policy.constitutionEntries.size)
+        assertEquals(6, policy.adminAndEconomyItems.size)
+        assertEquals(2, policy.diSets.size)
+        assertEquals(5, policy.envTopics.size)
+        assertEquals(4, policy.envQuizMcqs.size)
+
+        // LastReadTracker records exact tab/detailLabel for new overlays
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.core.LastReadTracker.record(
+            context,
+            com.example.data.model.ActiveToolOverlay.MAP_QUIZ_ATLAS,
+            detailLabel = "India / भारत",
+            itemIndex = 1
+        )
+        val entry = com.example.core.LastReadTracker.load(context)
+        assertEquals(com.example.data.model.ActiveToolOverlay.MAP_QUIZ_ATLAS, entry?.overlay)
+        assertEquals("Interactive Map Quiz Atlas", entry?.titleEn)
+        assertEquals("मानचित्र क्विज़ एटलस", entry?.titleHi)
+        assertEquals("India / भारत", entry?.detailLabel)
+        assertEquals(1, entry?.itemIndex)
+        com.example.core.LastReadTracker.clear(context)
+    }
+
+    @Test
+    fun `map quiz atlas and comparison matrices render cleanly on API 30`() {
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.MapQuizAtlasScreen(onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("map_chip_ind").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("map_chip_raj").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `constitution digest, reasoning di lab, and job qualification chips render cleanly on API 30`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pStore = com.example.core.ScholarPlusStore(context)
+        val screenMode = androidx.compose.runtime.mutableIntStateOf(0)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                when (screenMode.intValue) {
+                    0 -> com.example.ui.screens.ConstitutionDigestScreen(onBack = {})
+                    1 -> com.example.ui.screens.ReasoningDiLabScreen(onBack = {})
+                    else -> com.example.ui.screens.FreeJobAlertScreen(
+                        plusStore = pStore,
+                        onOpenWatchlist = {},
+                        onBack = {},
+                        onShowMessage = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { screenMode.intValue = 1 }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { screenMode.intValue = 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fja_list").performScrollToNode(hasTestTag("fja_qual_pgdca"))
+        composeRule.onNodeWithTag("fja_qual_pgdca").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `photo resizer, image to pdf, and resume builder engines work on API 30`() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sampleBmp = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.rgb(31, 78, 95))
+        }
+
+        // 1. Photo resize by exact dimensions & target KB
+        val (resizedBytes, meta) = com.example.core.DocumentPhotoToolsEngine.compressBitmapToTarget(
+            source = sampleBmp,
+            targetWidthPx = 300,
+            targetHeightPx = 400,
+            lockAspectRatio = false,
+            maxKb = 50,
+            format = com.example.core.OutputImageFormat.JPEG
+        )
+        assertTrue("Resized bytes should be non-empty", resizedBytes.isNotEmpty())
+        assertTrue("Expected <= 50KB output, got ${resizedBytes.size}", resizedBytes.size <= 50 * 1024)
+        assertEquals(300, meta.first)
+        assertEquals(400, meta.second)
+
+        // 2. Resume offline parser verification
+        val parsed = com.example.core.ResumePdfBuilder.parseTextIntoDraft(
+            """
+            Rahul Sharma
+            rahul.sharma@example.com
+            9876543210
+            Jaipur, Rajasthan
+            B.Sc. Computer Science - Rajasthan University 2024
+            PGDCA Diploma, MS Office, Excel, SQL, Typing
+            Intern Data Assistant at Rajasthan IT Desk
+            """.trimIndent()
+        )
+        assertEquals("rahul.sharma@example.com", parsed.email)
+        assertEquals("9876543210", parsed.phone)
+        assertTrue(parsed.education.contains("PGDCA") || parsed.education.contains("B.Sc"))
+
+        // 3. Mobile Print page sizes (A4, A3, etc.), orientation swap, color mode & USB detection
+        assertEquals(595 to 842, com.example.core.PrintPageSize.A4.effectivePoints(landscape = false))
+        assertEquals(842 to 595, com.example.core.PrintPageSize.A4.effectivePoints(landscape = true))
+        assertEquals(842 to 1191, com.example.core.PrintPageSize.A3.effectivePoints(landscape = false))
+        assertEquals(android.print.PrintAttributes.MediaSize.ISO_A3, com.example.core.PrintPageSize.A3.toMediaSize(false))
+        assertEquals(android.print.PrintAttributes.COLOR_MODE_MONOCHROME, com.example.core.PrintColorMode.MONOCHROME.androidMode)
+        assertTrue(com.example.core.MobilePrintEngine.grayscalePaint().colorFilter != null)
+        assertTrue(com.example.core.MobilePrintEngine.detectWiredUsbPrinters(context).isEmpty())
+
+        // 4. LastReadTracker titles cover all 4 new utility overlays
+        listOf(
+            com.example.data.model.ActiveToolOverlay.PHOTO_RESIZER,
+            com.example.data.model.ActiveToolOverlay.RESUME_MAKER,
+            com.example.data.model.ActiveToolOverlay.IMAGE_PDF_CONVERTER,
+            com.example.data.model.ActiveToolOverlay.MOBILE_PRINT
+        ).forEach { ov ->
+            com.example.core.LastReadTracker.record(context, ov)
+            val saved = com.example.core.LastReadTracker.load(context)
+            assertEquals(ov, saved?.overlay)
+            assertTrue(saved?.titleEn?.isNotBlank() == true && saved.titleHi.isNotBlank())
+        }
+        com.example.core.LastReadTracker.clear(context)
+        sampleBmp.recycle()
+    }
+
+    @Test
+    fun `photo resizer, resume maker, converter, and mobile print screens render cleanly on API 30`() {
+        val aiService = com.example.data.ai.GeminiStudyService()
+        val mode = androidx.compose.runtime.mutableIntStateOf(0)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                when (mode.intValue) {
+                    0 -> com.example.ui.screens.PhotoResizerScreen(onBack = {}, onShowMessage = {})
+                    1 -> com.example.ui.screens.ResumeMakerScreen(aiService = aiService, isOnline = false, onBack = {}, onShowMessage = {})
+                    2 -> com.example.ui.screens.ImagePdfConverterScreen(onBack = {}, onShowMessage = {})
+                    else -> com.example.ui.screens.MobilePrintScreen(onBack = {}, onShowMessage = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pr_preset_signature").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { mode.intValue = 1 }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { mode.intValue = 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conv_tab_pdf_to_img").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { mode.intValue = 3 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mobile_print_list").performScrollToNode(hasTestTag("mp_size_a3"))
+        composeRule.onNodeWithTag("mp_size_a3").performClick()
+        composeRule.onNodeWithTag("mp_color_monochrome").performClick()
+        composeRule.onNodeWithTag("mobile_print_list").performScrollToNode(hasTestTag("mp_save_pdf_btn"))
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `advance content vault auto-integrates all 26 bilingual packs and exam mcqs on API 30`() {
+        val hub = com.example.data.AdvanceContentHub
+        assertEquals(26, hub.allPacks.size)
+        assertEquals(150, hub.allEntries.size)
+        assertEquals(40, hub.gradedExamMcqs.size)
+        assertTrue(
+            "All advance entries must have EN + HI title and body",
+            hub.allEntries.all {
+                it.titleEn.isNotBlank() && it.titleHi.isNotBlank() &&
+                    it.bodyEn.isNotBlank() && it.bodyHi.isNotBlank()
+            }
+        )
+        assertTrue(hub.entriesForExam("PGDCA").any { it.packId == "pgdca_lab" })
+        assertTrue(hub.entriesForExam("PGDCA").any { it.packId == "typing_shortcuts_drill" })
+        assertTrue(hub.entriesForExam("BLIS").any { it.packId == "blis_lab" })
+        assertTrue(hub.entriesForExam("CET").any { it.packId == "rj_schemes_budget" })
+        assertTrue(hub.entriesForExam("SSC").any { it.packId == "exam_formula_posters" })
+        assertTrue(hub.entriesForExam("NTPC").any { it.packId == "in_geo_rivers_passes" })
+
+        // Verify DifficultyQuestionBank automatically contains all 40 AdvanceContentHub + deep lab MCQs
+        val allIds = com.example.data.DifficultyQuestionBank.allWithDifficulty().map { it.mcq.id }.toSet()
+        assertTrue(hub.gradedExamMcqs.all { it.mcq.id in allIds })
+        assertTrue("adv2_efp_2" in allIds)
+        assertTrue("cp_lab_1" in allIds)
+        assertTrue("ev_q1" in allIds)
+
+        // Verify LastReadTracker default bilingual title for ADVANCE_CONTENT_VAULT
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.core.LastReadTracker.record(context, com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT)
+        val saved = com.example.core.LastReadTracker.load(context)
+        assertEquals(com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT, saved?.overlay)
+        assertTrue(saved?.titleEn?.contains("26") == true)
+        com.example.core.LastReadTracker.clear(context)
+
+        // Smoke-test AdvanceContentVaultScreen UI (filter by PGDCA, switch to Auto Quiz)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.screens.AdvanceContentVaultScreen(onBack = {}, onShowMessage = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_exam_pgdca").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_tab_quiz").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_diff_medium").performClick()
+        composeRule.waitForIdle()
+    }
+}
 
 

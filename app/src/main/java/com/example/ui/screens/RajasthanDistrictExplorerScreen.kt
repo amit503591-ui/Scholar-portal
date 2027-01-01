@@ -21,12 +21,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.LastReadTracker
 import com.example.core.PrintableSheetExporter
 import com.example.core.StudyCardImageSharer
 import com.example.core.rememberStudyAudioPlayer
 import com.example.data.DistrictFactItem
 import com.example.data.RajasthanDistrictFactsEngine
 import com.example.data.RajasthanDistrictsCatalog
+import com.example.data.model.ActiveToolOverlay
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,12 +40,25 @@ fun RajasthanDistrictExplorerScreen(
     BackHandler { onBack() }
     val context = LocalContext.current
     val player = rememberStudyAudioPlayer()
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Districts, 1 = Bilingual Fact Bank
+    val initialEntry = remember {
+        LastReadTracker.state.value?.takeIf { it.overlay == ActiveToolOverlay.RAJASTHAN_DISTRICTS }
+    }
+    var activeTab by remember { mutableIntStateOf(initialEntry?.itemIndex?.coerceIn(0, 1) ?: 0) } // 0 = Districts, 1 = Bilingual Fact Bank
     var selectedRegion by remember { mutableStateOf("All") }
     var selectedView by remember { mutableStateOf("All Facts") }
     var selectedFactCategory by remember { mutableStateOf("All") }
     var search by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(RajasthanDistrictsCatalog.districts.first().id) }
+
+    LaunchedEffect(activeTab, selectedRegion) {
+        val label = if (activeTab == 0) "Districts / जिले • $selectedRegion" else "Fact Bank / तथ्य कोष • $selectedRegion"
+        LastReadTracker.record(
+            context = context,
+            overlay = ActiveToolOverlay.RAJASTHAN_DISTRICTS,
+            detailLabel = label,
+            itemIndex = activeTab
+        )
+    }
 
     val allFacts = remember { RajasthanDistrictFactsEngine.buildAllFacts() }
     val factCategories = remember(allFacts) {

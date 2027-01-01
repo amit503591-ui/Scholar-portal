@@ -127,6 +127,27 @@ fun GlobalSearchScreen(
                     add(GlobalSearchHit("fja_${j.id}", "FreeJobAlert", j.title, "${j.board} • ${j.lastDate}", ActiveToolOverlay.FREE_JOB_ALERT))
                 }
             }
+            com.example.data.AdvanceContentHub.allEntries.forEach { e ->
+                if (
+                    e.titleEn.lowercase().contains(q) ||
+                    e.titleHi.lowercase().contains(q) ||
+                    e.bodyEn.lowercase().contains(q) ||
+                    e.bodyHi.lowercase().contains(q) ||
+                    e.tag.lowercase().contains(q) ||
+                    e.snippetOrFormula.lowercase().contains(q)
+                ) {
+                    val packName = com.example.data.AdvanceContentHub.packById(e.packId)?.titleEn ?: "Advance Vault"
+                    add(
+                        GlobalSearchHit(
+                            id = "adv_${e.id}",
+                            badge = "Advance • $packName",
+                            title = "${e.titleEn} • ${e.titleHi}",
+                            subtitle = e.bodyEn.take(120),
+                            target = ActiveToolOverlay.ADVANCE_CONTENT_VAULT
+                        )
+                    )
+                }
+            }
         }.distinctBy { it.id }.take(60)
     }
 
