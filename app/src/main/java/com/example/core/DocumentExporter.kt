@@ -386,6 +386,25 @@ object DocumentExporter {
         shareFile(context, outFile, "text/csv", "Share CSV / Excel")
     }
 
+    fun exportTextAndShare(
+        context: Context,
+        title: String,
+        subtitle: String,
+        body: String
+    ): Result<Unit> = runCatching {
+        val outFile = File(exportsDir(context), "${sanitizeFileName(title)}.txt")
+        val content = buildString {
+            append('\uFEFF') // UTF-8 BOM so Hindi/Devanagari displays properly everywhere
+            appendLine(title)
+            if (subtitle.isNotBlank()) appendLine(subtitle)
+            appendLine("=".repeat(64))
+            appendLine()
+            append(body)
+        }
+        outFile.writeText(content, Charsets.UTF_8)
+        shareFile(context, outFile, "text/plain", "Save / Share Book (.txt)")
+    }
+
     private fun csvEscape(value: String): String {
         val neutralized = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
         return if (neutralized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {

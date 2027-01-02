@@ -1,8 +1,9 @@
 package com.example.data
 
 /**
- * Unified aggregator for all 18 advanced bilingual study packs (105 entries)
- * plus auto-curated bilingual MCQs spanning Easy / Medium / Hard.
+ * Unified aggregator for all 51 advanced bilingual study packs (250 entries),
+ * 200 auto-curated bilingual rapid study waves (W1–W200), and 110 graded bilingual MCQs
+ * spanning Easy / Medium / Hard (including Full Constitution & 200-Wave MCQs).
  * Automatically merged into [DifficultyQuestionBank.allWithDifficulty] so
  * Custom Mock Builder, Adaptive Mock Engine, and all exam flows receive them.
  */
@@ -25,6 +26,25 @@ object AdvanceContentHub {
             AdvanceTierThreeCatalog.entries +
             AdvanceAutoWavesCatalog.entries +
             AdvanceTenWavesCatalog.entries
+
+    val hundredWaves: List<AdvanceWaveCapsule> =
+        AdvanceHundredWavesCatalog.hundredWaves + AdvanceHundredWavesTier2Catalog.waves101To200
+
+    val waveDomains: List<String> = hundredWaves.map { it.domainLabel }.distinct()
+
+    fun waveDomainHi(domain: String): String = when (domain) {
+        "Rajasthan History" -> "राजस्थान इतिहास"
+        "Rajasthan Geo" -> "राजस्थान भूगोल"
+        "Indian History" -> "भारतीय इतिहास"
+        "Geography" -> "भूगोल"
+        "Polity" -> "राजव्यवस्था"
+        "Economy" -> "अर्थव्यवस्था"
+        "Science" -> "सामान्य विज्ञान"
+        "Computer/BLIS" -> "कंप्यूटर / BLIS"
+        "Languages" -> "हिंदी व अंग्रेज़ी"
+        "Quant/Exam" -> "गणित व रणनीति"
+        else -> domain
+    }
 
     val examFilters: List<String> = listOf("All", "CET", "RPSC", "NTPC", "SSC", "PGDCA", "BLIS")
 
@@ -391,7 +411,13 @@ object AdvanceContentHub {
             ),
             QuestionDifficulty.EASY
         )
-    ) + AdvanceTierTwoCatalog.gradedMcqs + AdvanceTierThreeCatalog.gradedMcqs + AdvanceAutoWavesCatalog.gradedMcqs + AdvanceTenWavesCatalog.gradedMcqs
+    ) + AdvanceTierTwoCatalog.gradedMcqs +
+        AdvanceTierThreeCatalog.gradedMcqs +
+        AdvanceAutoWavesCatalog.gradedMcqs +
+        AdvanceTenWavesCatalog.gradedMcqs +
+        ConstitutionFullFactsCatalog.constitutionMcqs +
+        AdvanceHundredWavesCatalog.hundredWaveMcqs +
+        AdvanceHundredWavesTier2Catalog.tier2WaveMcqs
 
     fun mcqsForExam(examFilter: String): List<GradedBilingualMcq> {
         val f = examFilter.uppercase()

@@ -99,7 +99,8 @@ fun CetSyllabusStudySection(
     val savedOfflineTopics = hubStore?.savedTopics?.collectAsStateWithLifecycle()?.value ?: emptyList()
 
     val modules = remember { CetCompleteSyllabusCatalog.modules }
-    var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
+    val globalStudyLang = com.example.data.LocalStudyLanguage.current
+    var contentLang by remember(globalStudyLang) { mutableStateOf(globalStudyLang) }
     var searchQuery by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(modules.firstOrNull()?.id) }
 

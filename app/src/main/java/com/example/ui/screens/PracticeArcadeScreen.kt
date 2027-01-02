@@ -85,7 +85,7 @@ private fun OmrOptionESheetTab(
     val sets = remember {
         listOf(
             "CET Grad 2026" to RssbCetGrad2026Catalog.practiceMcqs,
-            "Advance Vault (51 Packs)" to com.example.data.AdvanceContentHub.gradedExamMcqs.map { it.mcq },
+            "Advance Vault (110 MCQs)" to com.example.data.AdvanceContentHub.gradedExamMcqs.map { it.mcq },
             "Aug 2026 Capsule" to SmartRevisionCatalogs.aug2026Quiz,
             "Nov 2026 Capsule" to SmartRevisionCatalogs.nov2026Quiz
         )

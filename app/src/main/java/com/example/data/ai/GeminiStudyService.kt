@@ -3,6 +3,7 @@ package com.example.data.ai
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.ContentLanguage
 import com.example.data.model.AiFactCardResult
 import com.example.data.model.CareerRecommendationResult
 import com.example.data.model.CitationStyle
@@ -65,6 +66,18 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 )
 
 class GeminiStudyService {
+    @Volatile
+    var defaultContentLanguage: ContentLanguage = ContentLanguage.BOTH
+
+    private fun languageRule(lang: ContentLanguage): String = when (lang) {
+        ContentLanguage.HINDI ->
+            "LANGUAGE RULE (STRICT PURE HINDI / शुद्ध हिंदी): Write ALL output text — headings, questions, options, answers, explanations, facts, hints, summaries, takeaways, and mnemonics — strictly in pure, formal, grammatically accurate Devanagari Hindi (शुद्ध हिंदी). Avoid English sentences; transliterate proper acronyms only where necessary with Hindi meaning in brackets."
+        ContentLanguage.BOTH ->
+            "LANGUAGE RULE (BILINGUAL EN + शुद्ध हिंदी): Present every key item clearly in both English and pure Devanagari Hindi (शुद्ध हिंदी) so both Hindi-medium and English-medium students can study seamlessly."
+        ContentLanguage.ENGLISH ->
+            "LANGUAGE RULE: Write in clear, concise academic English."
+    }
+
     private val flashcardSchema by lazy {
         Schema.obj(
             properties = mapOf(
@@ -228,9 +241,10 @@ class GeminiStudyService {
         history: List<Pair<String, String>>,
         userMessage: String,
         image: Bitmap?,
-        onChunk: (String) -> Unit
+        onChunk: (String) -> Unit,
+        contentLanguage: ContentLanguage = defaultContentLanguage
     ): String {
-        val sysText = "${mode.systemPrompt} Current subject focus: $subject. Write cleanly without excessive markdown clutter."
+        val sysText = "${mode.systemPrompt} Current subject focus: $subject. ${languageRule(contentLanguage)} Write cleanly without excessive markdown clutter."
         val primary = generalModel(PRIMARY_MODEL, ThinkingLevel.LOW, sysText)
         val fallback = generalModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, sysText)
 
@@ -267,7 +281,8 @@ class GeminiStudyService {
         topic: String,
         subject: String,
         difficulty: String,
-        count: Int
+        count: Int,
+        contentLanguage: ContentLanguage = defaultContentLanguage
     ): List<GeneratedFlashcard> {
         val prompt = """
             Generate exactly $count high-quality study flashcards for a student preparing for an exam.
@@ -275,6 +290,7 @@ class GeminiStudyService {
             Subject: $subject
             Difficulty: $difficulty
             Each card needs a focused front question/term, a concise accurate back answer, and a helpful hint.
+            ${languageRule(contentLanguage)}
         """.trimIndent()
 
         val rawJson = runWithFallback(primaryFlashcardModel, fallbackFlashcardModel) { model ->
@@ -302,7 +318,8 @@ class GeminiStudyService {
         topic: String,
         subject: String,
         difficulty: String,
-        count: Int
+        count: Int,
+        contentLanguage: ContentLanguage = defaultContentLanguage
     ): List<GeneratedQuizQuestion> {
         val prompt = """
             Generate exactly $count exam-style multiple choice questions with 4 distinct options each.
@@ -311,6 +328,7 @@ class GeminiStudyService {
             Difficulty: $difficulty
             Set correctIndex to 0 for optionA, 1 for optionB, 2 for optionC, or 3 for optionD.
             Include a concise explanation for the correct answer.
+            ${languageRule(contentLanguage)}
         """.trimIndent()
 
         val rawJson = runWithFallback(primaryQuizModel, fallbackQuizModel) { model ->
@@ -771,13 +789,17 @@ class GeminiStudyService {
     private val primaryInterviewModel by lazy { jsonModel(PRIMARY_MODEL, ThinkingLevel.LOW, interviewSchema, 4096) }
     private val fallbackInterviewModel by lazy { jsonModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, interviewSchema, 4096) }
 
-    suspend fun generateCurrentAffairsDigest(examFocus: String): CurrentAffairsDigestResult {
+    suspend fun generateCurrentAffairsDigest(
+        examFocus: String,
+        contentLanguage: ContentLanguage = defaultContentLanguage
+    ): CurrentAffairsDigestResult {
         val today = java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US).format(java.util.Date())
         val prompt = """
             Create a crisp competitive-exam Current Affairs & Static GK Study Digest for $today focused on: $examFocus.
             Cover high-yield recurring exam pillars: Polity & Constitution, Economy & Finance, Science & Tech, Environment & Climate, International Relations, and Static GK.
             Focus on durable factual concepts, key frameworks, constitutional articles, economic terms, and global institutions so students can revise reliably even offline.
             Do NOT fabricate breaking headlines with unverified dates — focus on enduring exam-relevant briefings and key static GK linkages.
+            ${languageRule(contentLanguage)}
         """.trimIndent()
 
         val rawJson = runWithFallback(primaryAffairsModel, fallbackAffairsModel) { model ->
@@ -1056,7 +1078,8 @@ class GeminiStudyService {
     suspend fun generateSubjectFacts(
         subject: String,
         topic: String,
-        examScope: String
+        examScope: String,
+        contentLanguage: ContentLanguage = defaultContentLanguage
     ): AiFactCardResult {
         val prompt = """
             Generate 12 crisp, high-yield, exam-accurate IMPORTANT FACTS & ONE-LINERS for revision.
@@ -1065,6 +1088,7 @@ class GeminiStudyService {
             Target Exam Scope (National / State): ${examScope.ifBlank { "All National & State Competitive Exams (UPSC, SSC, Banking, Railways, Defence, State PSC)" }}
             Focus strictly on durable, verifiable facts (constitutional articles, years, formulas, treaties, SI units, rivers, schemes, awards, state heritage).
             Keep each fact concise (1 sentence max) and include a quickMnemonic or memory hook.
+            ${languageRule(contentLanguage)}
         """.trimIndent()
         val rawJson = runWithFallback(primaryFactsModel, fallbackFactsModel) { model ->
             val buffer = StringBuilder()
@@ -1181,7 +1205,8 @@ class GeminiStudyService {
 
     suspend fun searchCompetitiveExamAlerts(
         categoryLabel: String,
-        customQuery: String = ""
+        customQuery: String = "",
+        contentLanguage: ContentLanguage = defaultContentLanguage
     ): GroundedExamSearchResult {
         val topic = customQuery.trim().ifBlank {
             "latest Indian competitive exam $categoryLabel (RSSB CET, RPSC, SSC, RRB NTPC, IBPS, SBI, UPSC) 2026 2027"
@@ -1189,9 +1214,10 @@ class GeminiStudyService {
         val prompt = """
             Use Google Search to find the latest verified updates for Indian competitive exams regarding: "$topic".
             Focus specifically on official notifications, vacancies, last dates, admit cards, exam dates, answer keys, results, and syllabus updates.
-            Format clearly in concise bilingual bullet points (English + short Hindi summary):
+            Format clearly in concise bullet points:
             • [Exam/Board] — [Status: Notification / Admit Card / Result / Answer Key / Exam Date] — [Key Date / Qualification / Action]
             Do NOT invent dates or vacancies that are not backed by search results. Mention clearly if a notice is tentative or official.
+            ${languageRule(contentLanguage)}
         """.trimIndent()
 
         return runWithFallback(primarySearchModel, fallbackSearchModel) { model ->

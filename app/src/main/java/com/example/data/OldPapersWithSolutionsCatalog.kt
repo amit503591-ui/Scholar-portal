@@ -2,7 +2,7 @@ package com.example.data
 
 enum class OldPaperTrack(val label: String) {
     CET("RSSB CET & Sub-Exams"),
-    PGDCA("VGU Online PGDCA"),
+    PGDCA("VGU Online & VMOU PGDCA"),
     BLIS("VMOU Kota BLIS")
 }
 
@@ -42,13 +42,21 @@ data class SolvedOldPaper(
 object OldPapersWithSolutionsCatalog {
 
     val allPapers: List<SolvedOldPaper> by lazy {
-        cetOldPapers + PgdcaBlisOldPapersCatalog.pgdcaOldPapers + PgdcaBlisOldPapersCatalog.blisOldPapers
+        cetOldPapers +
+            PgdcaBlisOldPapersCatalog.pgdcaOldPapers +
+            VmouVguExtendedOldPapersCatalog.vmouPgdcaOldPapers +
+            VmouVguExtendedOldPapersCatalog.vguPgdcaExtraOldPapers +
+            PgdcaBlisOldPapersCatalog.blisOldPapers +
+            VmouVguExtendedOldPapersCatalog.vmouBlisExtraOldPapers
     }
 
     fun papersFor(track: OldPaperTrack): List<SolvedOldPaper> = when (track) {
         OldPaperTrack.CET -> cetOldPapers
-        OldPaperTrack.PGDCA -> PgdcaBlisOldPapersCatalog.pgdcaOldPapers
-        OldPaperTrack.BLIS -> PgdcaBlisOldPapersCatalog.blisOldPapers
+        OldPaperTrack.PGDCA -> PgdcaBlisOldPapersCatalog.pgdcaOldPapers +
+            VmouVguExtendedOldPapersCatalog.vmouPgdcaOldPapers +
+            VmouVguExtendedOldPapersCatalog.vguPgdcaExtraOldPapers
+        OldPaperTrack.BLIS -> PgdcaBlisOldPapersCatalog.blisOldPapers +
+            VmouVguExtendedOldPapersCatalog.vmouBlisExtraOldPapers
     }
 
     val cetOldPapers: List<SolvedOldPaper> = listOf(

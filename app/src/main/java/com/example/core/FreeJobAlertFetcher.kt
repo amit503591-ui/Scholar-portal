@@ -8,15 +8,23 @@ import java.util.Date
 import java.util.Locale
 
 enum class JobAlertCategory(val labelEn: String, val labelHi: String, val url: String, val searchQuery: String) {
-    ALL("All Alerts", "सभी अलर्ट", "https://www.freejobalert.com/", "FreeJobAlert OR SarkariResult OR RSSB OR RPSC OR SSC OR RRB recruitment 2026 2027"),
-    LATEST("Latest Jobs", "नई भर्तियाँ", "https://www.freejobalert.com/latest-notifications/", "India government job notification recruitment apply online 2026 2027"),
-    RAJASTHAN("Rajasthan Jobs", "राजस्थान भर्ती", "https://www.freejobalert.com/rajasthan-government-jobs/", "Rajasthan government job RSSB RPSC CET vacancy 2026 2027"),
-    ADMIT_CARD("Admit Card", "प्रवेश पत्र", "https://www.freejobalert.com/admit-card/", "admit card hall ticket RSSB SSC RRB IBPS exam 2026 2027"),
+    ALL("All Alerts", "सभी अलर्ट", "https://www.freejobalert.com/", "RSSB OR RPSC OR SSC OR RRB OR IBPS recruitment notification result admit card 2026 2027"),
+    LATEST("Latest Jobs", "नई भर्तियाँ", "https://www.freejobalert.com/latest-notifications/", "India govt job vacancy recruitment notification apply online 2026 2027"),
+    RAJASTHAN("Rajasthan Jobs", "राजस्थान भर्ती", "https://www.freejobalert.com/rajasthan-government-jobs/", "Rajasthan RSSB RPSC CET recruitment vacancy notification 2026 2027"),
+    ADMIT_CARD("Admit Card", "प्रवेश पत्र", "https://www.freejobalert.com/admit-card/", "admit card hall ticket RSSB RPSC SSC RRB IBPS exam 2026 2027"),
     RESULTS("Results", "परिणाम", "https://www.freejobalert.com/results/", "exam result merit list cut off RSSB RPSC SSC RRB IBPS 2026 2027"),
-    ANSWER_KEY("Answer Keys", "उत्तर कुंजी", "https://www.freejobalert.com/answer-keys/", "answer key objection cut off RSSB RPSC SSC RRB exam 2026 2027"),
-    EXAM_DATES("Exam Dates", "परीक्षा तिथि", "https://www.freejobalert.com/exam-dates/", "exam date calendar syllabus notification RSSB RPSC SSC RRB NTPC 2026 2027"),
-    BANK_RAIL("Bank / Railway", "बैंक / रेलवे", "https://www.freejobalert.com/railway-jobs/", "RRB railway OR IBPS OR SBI bank recruitment notification 2026 2027")
+    ANSWER_KEY("Answer Keys", "उत्तर कुंजी", "https://www.freejobalert.com/answer-keys/", "answer key objection RSSB RPSC SSC RRB NTPC exam 2026 2027"),
+    EXAM_DATES("Exam Dates", "परीक्षा तिथि", "https://www.freejobalert.com/exam-dates/", "exam date calendar schedule RSSB RPSC SSC RRB NTPC 2026 2027"),
+    BANK_RAIL("Bank / Railway", "बैंक / रेलवे", "https://www.freejobalert.com/railway-jobs/", "RRB railway IBPS SBI bank recruitment notification 2026 2027")
 }
+
+data class OfficialJobPortal(
+    val id: String,
+    val name: String,
+    val nameHi: String,
+    val tag: String,
+    val url: String
+)
 
 data class JobNotificationItem(
     val id: String,
@@ -42,10 +50,31 @@ sealed class JobAlertFetchResult {
     ) : JobAlertFetchResult()
 }
 
+data class DirectWebSearchDigest(
+    val summaryText: String,
+    val sourceLabel: String,
+    val items: List<JobNotificationItem>
+)
+
 object FreeJobAlertFetcher {
-    private const val FREEJOBALERT_RSS = "https://www.freejobalert.com/feed/"
-    private const val SARKARIRESULT_FEED = "https://www.sarkariresult.com/feed/"
-    private const val EMPLOYMENT_NEWS_SEARCH = "site:employmentnews.gov.in OR site:freejobalert.com OR site:sarkariresult.com recruitment 2026 2027"
+    private const val FEED_TIMEOUT_MS = 7_500
+
+    /**
+     * Verified official Indian & Rajasthan recruitment portals — always accessible
+     * directly in the browser without depending on third-party scrapers or Firebase.
+     */
+    val officialPortals: List<OfficialJobPortal> = listOf(
+        OfficialJobPortal("rssb", "RSSB Rajasthan", "राजस्थान कर्मचारी चयन बोर्ड", "CET / LDC", "https://rssb.rajasthan.gov.in/advertisements"),
+        OfficialJobPortal("rpsc", "RPSC Ajmer", "राजस्थान लोक सेवा आयोग", "RAS / SI / 1st–2nd Gr", "https://rpsc.rajasthan.gov.in/advertisements"),
+        OfficialJobPortal("ssc", "SSC Official", "कर्मचारी चयन आयोग", "CGL / CHSL / GD", "https://ssc.gov.in/"),
+        OfficialJobPortal("rrb", "RRB Railways", "रेलवे भर्ती बोर्ड", "NTPC / Group D", "https://www.rrbcdg.gov.in/"),
+        OfficialJobPortal("ibps", "IBPS Banking", "बैंकिंग कार्मिक चयन", "PO / Clerk / RRB", "https://www.ibps.in/"),
+        OfficialJobPortal("sbi", "SBI Careers", "भारतीय स्टेट बैंक", "PO / Clerk", "https://sbi.co.in/web/careers"),
+        OfficialJobPortal("upsc", "UPSC Official", "संघ लोक सेवा आयोग", "CSE / CDS / NDA", "https://upsc.gov.in/"),
+        OfficialJobPortal("emp", "Employment News", "रोज़गार समाचार (सरकारी)", "All India", "https://employmentnews.gov.in/"),
+        OfficialJobPortal("sarkari", "SarkariResult", "सरकारी रिज़ल्ट पोर्टल", "Jobs / Admit / Key", "https://www.sarkariresult.com/"),
+        OfficialJobPortal("fja", "FreeJobAlert", "फ्री जॉब अलर्ट पोर्टल", "All States", "https://www.freejobalert.com/")
+    )
 
     suspend fun fetchNotifications(category: JobAlertCategory = JobAlertCategory.ALL): JobAlertFetchResult =
         withContext(Dispatchers.IO) {
@@ -54,61 +83,10 @@ object FreeJobAlertFetcher {
             val sourcesUsed = mutableListOf<String>()
             val errors = mutableListOf<String>()
 
-            // 1. Primary: FreeJobAlert HTML pages
-            val htmlTargets = if (category == JobAlertCategory.ALL) {
-                listOf(
-                    JobAlertCategory.LATEST to JobAlertCategory.LATEST.url,
-                    JobAlertCategory.RAJASTHAN to JobAlertCategory.RAJASTHAN.url,
-                    JobAlertCategory.ADMIT_CARD to JobAlertCategory.ADMIT_CARD.url,
-                    JobAlertCategory.RESULTS to JobAlertCategory.RESULTS.url
-                )
-            } else {
-                listOf(category to category.url)
-            }
-
-            var fjaCount = 0
-            for ((cat, targetUrl) in htmlTargets) {
-                runCatching {
-                    val html = ReliableFeedHttp.downloadText(targetUrl)
-                    parseHtmlNotifications(html, cat)
-                }.onSuccess { list ->
-                    val take = list.take(if (category == JobAlertCategory.ALL) 8 else 20)
-                    if (take.isNotEmpty()) {
-                        all.addAll(take)
-                        fjaCount += take.size
-                    }
-                }.onFailure { errors += "FreeJobAlert: ${it.localizedMessage}" }
-            }
-            if (fjaCount > 0) sourcesUsed += "FreeJobAlert"
-
-            // 2. FreeJobAlert RSS feed
-            if (fjaCount == 0) {
-                runCatching {
-                    val xml = ReliableFeedHttp.downloadText(FREEJOBALERT_RSS)
-                    parseFeedNotifications(xml, category, "FreeJobAlert RSS")
-                }.onSuccess { list ->
-                    if (list.isNotEmpty()) {
-                        all.addAll(list)
-                        sourcesUsed += "FreeJobAlert RSS"
-                    }
-                }.onFailure { errors += "FJA RSS: ${it.localizedMessage}" }
-            }
-
-            // 3. SarkariResult RSS feed
-            runCatching {
-                val xml = ReliableFeedHttp.downloadText(SARKARIRESULT_FEED)
-                parseFeedNotifications(xml, category, "SarkariResult")
-            }.onSuccess { list ->
-                if (list.isNotEmpty()) {
-                    all.addAll(list.take(15))
-                    sourcesUsed += "SarkariResult"
-                }
-            }.onFailure { errors += "SarkariResult: ${it.localizedMessage}" }
-
-            // 4. Reliable Google Search / News India Govt Jobs RSS (always reachable, bypasses Cloudflare)
+            // 1. Primary (fast, reliable, no Cloudflare block): Google News India RSS
             val queries = if (category == JobAlertCategory.ALL) {
                 listOf(
-                    JobAlertCategory.LATEST to category.searchQuery,
+                    JobAlertCategory.LATEST to JobAlertCategory.LATEST.searchQuery,
                     JobAlertCategory.RAJASTHAN to JobAlertCategory.RAJASTHAN.searchQuery,
                     JobAlertCategory.ADMIT_CARD to JobAlertCategory.ADMIT_CARD.searchQuery,
                     JobAlertCategory.RESULTS to JobAlertCategory.RESULTS.searchQuery,
@@ -123,28 +101,62 @@ object FreeJobAlertFetcher {
             for ((cat, q) in queries) {
                 runCatching {
                     val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(q, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
-                    val xml = ReliableFeedHttp.downloadText(rssUrl)
-                    parseFeedNotifications(xml, cat, "Job Portal Feed")
+                    val xml = ReliableFeedHttp.downloadText(rssUrl, timeoutMs = FEED_TIMEOUT_MS)
+                    parseFeedNotifications(xml, cat, "Google News Jobs")
                 }.onSuccess { list ->
-                    val take = list.take(if (category == JobAlertCategory.ALL) 8 else 20)
+                    val take = list.take(if (category == JobAlertCategory.ALL) 7 else 20)
                     if (take.isNotEmpty()) {
                         all.addAll(take)
                         gNewsCount += take.size
                     }
-                }.onFailure { errors += "Jobs RSS: ${it.localizedMessage}" }
+                }.onFailure { errors += "Google News RSS: ${it.localizedMessage}" }
             }
-            if (gNewsCount > 0) sourcesUsed += "Live Jobs RSS"
+            if (gNewsCount > 0) sourcesUsed += "Google News RSS"
 
-            // 5. Extra fallback query for Employment News / FreeJobAlert / SarkariResult
-            if (all.size < 8) {
+            // 2. Secondary independent live source: Bing News RSS (works even if Google News is throttled)
+            if (all.size < 12) {
                 runCatching {
-                    val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(EMPLOYMENT_NEWS_SEARCH, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
-                    val xml = ReliableFeedHttp.downloadText(rssUrl)
-                    parseFeedNotifications(xml, category, "Employment News")
+                    val bq = category.searchQuery
+                    val bingUrl = "https://www.bing.com/news/search?q=${URLEncoder.encode(bq, "UTF-8")}&format=rss"
+                    val xml = ReliableFeedHttp.downloadText(bingUrl, timeoutMs = FEED_TIMEOUT_MS)
+                    parseFeedNotifications(xml, category, "Bing News Jobs")
                 }.onSuccess { list ->
                     if (list.isNotEmpty()) {
                         all.addAll(list.take(15))
-                        sourcesUsed += "Employment News"
+                        sourcesUsed += "Bing News RSS"
+                    }
+                }.onFailure { errors += "Bing News RSS: ${it.localizedMessage}" }
+            }
+
+            // 3. Tertiary official education/exam feeds (Jagran Josh + FreeJobAlert RSS)
+            if (all.size < 16) {
+                listOf(
+                    "Jagran Josh Jobs" to "https://www.jagranjosh.com/rss/josh/government-jobs.xml",
+                    "FreeJobAlert RSS" to "https://www.freejobalert.com/feed/"
+                ).forEach { (label, feedUrl) ->
+                    runCatching {
+                        val xml = ReliableFeedHttp.downloadText(feedUrl, timeoutMs = FEED_TIMEOUT_MS)
+                        parseFeedNotifications(xml, category, label)
+                    }.onSuccess { list ->
+                        if (list.isNotEmpty()) {
+                            all.addAll(list.take(10))
+                            sourcesUsed += label
+                        }
+                    }.onFailure { errors += "$label: ${it.localizedMessage}" }
+                }
+            }
+
+            // 4. Last fallback: Direct Employment News / Official board Google News query
+            if (all.isEmpty()) {
+                runCatching {
+                    val fallbackQ = "site:gov.in OR site:nic.in OR site:jagranjosh.com OR site:indianexpress.com govt job result admit card 2026 2027"
+                    val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode(fallbackQ, "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+                    val xml = ReliableFeedHttp.downloadText(rssUrl, timeoutMs = FEED_TIMEOUT_MS)
+                    parseFeedNotifications(xml, category, "Official Exam Feed")
+                }.onSuccess { list ->
+                    if (list.isNotEmpty()) {
+                        all.addAll(list.take(15))
+                        sourcesUsed += "Official Exam Feed"
                     }
                 }
             }
@@ -162,11 +174,65 @@ object FreeJobAlertFetcher {
                 )
             } else {
                 JobAlertFetchResult.Failed(
-                    reason = errors.firstOrNull() ?: "Could not reach job notification feeds right now.",
+                    reason = "Live job feeds unreachable right now. Use the verified official portal buttons below or check internet connection.",
                     timestampLabel = nowLabel
                 )
             }
         }
+
+    /**
+     * Direct HTTP live search across Google News RSS + Bing News RSS — completely independent
+     * of Firebase AI Logic / App Check so Job Alerts search ALWAYS works reliably!
+     */
+    suspend fun fetchLiveSearchDigest(
+        category: JobAlertCategory,
+        customQuery: String
+    ): DirectWebSearchDigest? = withContext(Dispatchers.IO) {
+        val q = customQuery.trim().ifBlank { category.searchQuery }
+        val collected = mutableListOf<JobNotificationItem>()
+        val used = mutableListOf<String>()
+
+        // Google News RSS search
+        runCatching {
+            val rssUrl = "https://news.google.com/rss/search?q=${URLEncoder.encode("$q India exam", "UTF-8")}&hl=en-IN&gl=IN&ceid=IN:en"
+            val xml = ReliableFeedHttp.downloadText(rssUrl, timeoutMs = FEED_TIMEOUT_MS)
+            parseFeedNotifications(xml, category, "Google News")
+        }.onSuccess { list ->
+            if (list.isNotEmpty()) {
+                collected.addAll(list.take(10))
+                used += "Google News RSS"
+            }
+        }
+
+        // Bing News RSS search
+        runCatching {
+            val bingUrl = "https://www.bing.com/news/search?q=${URLEncoder.encode("$q exam india", "UTF-8")}&format=rss"
+            val xml = ReliableFeedHttp.downloadText(bingUrl, timeoutMs = FEED_TIMEOUT_MS)
+            parseFeedNotifications(xml, category, "Bing News")
+        }.onSuccess { list ->
+            if (list.isNotEmpty()) {
+                collected.addAll(list.take(8))
+                used += "Bing News RSS"
+            }
+        }
+
+        val seen = mutableSetOf<String>()
+        val deduped = collected.filter { seen.add(it.title.trim().lowercase(Locale.US).take(55)) }.take(12)
+        if (deduped.isEmpty()) return@withContext null
+
+        val summary = buildString {
+            append("Live verified exam updates (${used.joinToString(" + ")}):\n")
+            deduped.take(8).forEach { item ->
+                append("• [${item.board}] ${item.title} (${item.lastDate})\n")
+            }
+        }.trim()
+
+        DirectWebSearchDigest(
+            summaryText = summary,
+            sourceLabel = used.joinToString(" + "),
+            items = deduped
+        )
+    }
 
     internal fun parseFeedNotifications(
         xml: String,

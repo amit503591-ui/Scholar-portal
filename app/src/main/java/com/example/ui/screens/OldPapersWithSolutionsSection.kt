@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -31,12 +33,14 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -89,7 +93,8 @@ fun OldPapersWithSolutionsSection(
 
     var selectedGroup by remember(track) { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
-    var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
+    val globalStudyLang = com.example.data.LocalStudyLanguage.current
+    var contentLang by remember(globalStudyLang) { mutableStateOf(globalStudyLang) }
     var activePaper by remember(track) { mutableStateOf<SolvedOldPaper?>(null) }
     var showSolutions by remember { mutableStateOf(true) }
     var quizMode by remember { mutableStateOf(false) }
@@ -491,6 +496,30 @@ fun OldPapersWithSolutionsSection(
                             "Every paper includes bilingual (English + हिंदी) answers, step-by-step solutions, practice quiz mode, read-aloud audio & PDF export.",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        val portals = when (track) {
+                            OldPaperTrack.PGDCA -> com.example.data.VmouVguExtendedOldPapersCatalog.pgdcaPortals
+                            OldPaperTrack.BLIS -> com.example.data.VmouVguExtendedOldPapersCatalog.blisPortals
+                            OldPaperTrack.CET -> emptyList()
+                        }
+                        if (portals.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                portals.forEach { portal ->
+                                    AssistChip(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal.url)))
+                                            }.onFailure { onShowMessage("Unable to open ${portal.label}") }
+                                        },
+                                        label = { Text(portal.label, style = MaterialTheme.typography.labelSmall) },
+                                        leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        modifier = Modifier.testTag("old_paper_portal_${portal.label.lowercase().replace(Regex("[^a-z0-9]+"), "_")}")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

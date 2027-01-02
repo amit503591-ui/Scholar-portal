@@ -1,11 +1,40 @@
 package com.example.data
 
+import androidx.compose.runtime.compositionLocalOf
 import com.example.data.model.ExamFactTopic
 
 enum class ContentLanguage(val label: String) {
     ENGLISH("English"),
-    HINDI("हिंदी"),
+    HINDI("शुद्ध हिंदी"),
     BOTH("Both / दोनों")
+}
+
+val LocalStudyLanguage = compositionLocalOf { ContentLanguage.BOTH }
+
+/**
+ * Splits bilingual option text formatted as "English / हिंदी" according to the
+ * selected [ContentLanguage] so Pure Hindi mode displays Devanagari cleanly.
+ */
+fun localizedOption(option: String, lang: ContentLanguage): String {
+    if (!option.contains(" / ")) return option
+    val parts = option.split(" / ", limit = 2)
+    val left = parts[0].trim()
+    val right = parts[1].trim()
+    val leftHasHi = left.any { it in '\u0900'..'\u097F' }
+    val rightHasHi = right.any { it in '\u0900'..'\u097F' }
+    return when (lang) {
+        ContentLanguage.HINDI -> when {
+            rightHasHi -> right
+            leftHasHi -> left
+            else -> option
+        }
+        ContentLanguage.ENGLISH -> when {
+            !leftHasHi -> left
+            !rightHasHi -> right
+            else -> option
+        }
+        ContentLanguage.BOTH -> option
+    }
 }
 
 data class TopicBilingualMeta(

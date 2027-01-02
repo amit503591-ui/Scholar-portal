@@ -5,8 +5,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.ContentLanguage
 import com.example.data.model.CitationStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,8 +27,10 @@ class PreferencesStore(private val context: Context) {
         val EXAM_CATEGORY = stringPreferencesKey("exam_category")
         val BOOKMARKED_IDS = stringPreferencesKey("bookmarked_ids_csv")
         val HINDI_MODE = booleanPreferencesKey("hindi_mode_enabled")
+        val CONTENT_LANGUAGE = stringPreferencesKey("content_language_mode")
         val TARGET_EXAM_NAME = stringPreferencesKey("target_exam_name")
         val TARGET_EXAM_DATE_ISO = stringPreferencesKey("target_exam_date_iso")
+        val CONTENT_ZOOM_SCALE = floatPreferencesKey("content_zoom_scale")
     }
 
     val darkModeFlow: Flow<Boolean?> = context.scholarDataStore.data.map { prefs ->
@@ -64,12 +68,22 @@ class PreferencesStore(private val context: Context) {
         prefs[Keys.HINDI_MODE] ?: false
     }
 
+    val contentLanguageFlow: Flow<ContentLanguage> = context.scholarDataStore.data.map { prefs ->
+        val raw = prefs[Keys.CONTENT_LANGUAGE]
+        val parsed = ContentLanguage.entries.find { it.name == raw }
+        parsed ?: if (prefs[Keys.HINDI_MODE] == true) ContentLanguage.HINDI else ContentLanguage.BOTH
+    }
+
     val targetExamNameFlow: Flow<String> = context.scholarDataStore.data.map { prefs ->
         prefs[Keys.TARGET_EXAM_NAME] ?: "RSSB CET Grad / RRB NTPC"
     }
 
     val targetExamDateIsoFlow: Flow<String> = context.scholarDataStore.data.map { prefs ->
         prefs[Keys.TARGET_EXAM_DATE_ISO] ?: "2027-02-15"
+    }
+
+    val contentZoomFlow: Flow<Float> = context.scholarDataStore.data.map { prefs ->
+        prefs[Keys.CONTENT_ZOOM_SCALE]?.coerceIn(0.80f, 1.85f) ?: 1.0f
     }
 
     suspend fun setThemeMode(darkModeOverride: Boolean?) {
@@ -120,6 +134,17 @@ class PreferencesStore(private val context: Context) {
     suspend fun setHindiMode(enabled: Boolean) {
         context.scholarDataStore.edit { prefs ->
             prefs[Keys.HINDI_MODE] = enabled
+            if (enabled) prefs[Keys.CONTENT_LANGUAGE] = ContentLanguage.HINDI.name
+            else if (prefs[Keys.CONTENT_LANGUAGE] == ContentLanguage.HINDI.name) {
+                prefs[Keys.CONTENT_LANGUAGE] = ContentLanguage.BOTH.name
+            }
+        }
+    }
+
+    suspend fun setContentLanguage(language: ContentLanguage) {
+        context.scholarDataStore.edit { prefs ->
+            prefs[Keys.CONTENT_LANGUAGE] = language.name
+            prefs[Keys.HINDI_MODE] = (language == ContentLanguage.HINDI)
         }
     }
 
@@ -127,6 +152,12 @@ class PreferencesStore(private val context: Context) {
         context.scholarDataStore.edit { prefs ->
             prefs[Keys.TARGET_EXAM_NAME] = name.trim().ifBlank { "Target Exam" }
             prefs[Keys.TARGET_EXAM_DATE_ISO] = dateIso.trim()
+        }
+    }
+
+    suspend fun setContentZoom(scale: Float) {
+        context.scholarDataStore.edit { prefs ->
+            prefs[Keys.CONTENT_ZOOM_SCALE] = scale.coerceIn(0.80f, 1.85f)
         }
     }
 }

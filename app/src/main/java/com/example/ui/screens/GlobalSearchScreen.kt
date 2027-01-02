@@ -3,9 +3,11 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -56,8 +58,10 @@ fun GlobalSearchScreen(
     val baselineNews = remember { DailyNewsCatalog.baselineItems() }
 
     var query by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf("All") }
+    val searchFilters = remember { listOf("All", "1000 Pack", "Books/PDF", "Old Papers", "Constitution", "News/Jobs") }
 
-    val results = remember(query, liveDaily, liveHindu, liveJobs, baselineNews) {
+    val results = remember(query, activeFilter, liveDaily, liveHindu, liveJobs, baselineNews) {
         val q = query.trim().lowercase(Locale.US)
         if (q.length < 2) emptyList()
         else buildList {
@@ -148,7 +152,80 @@ fun GlobalSearchScreen(
                     )
                 }
             }
-        }.distinctBy { it.id }.take(60)
+            com.example.data.ConstitutionFullFactsCatalog.allFacts.forEach { c ->
+                if (
+                    c.refLabel.lowercase().contains(q) ||
+                    c.titleEn.lowercase().contains(q) ||
+                    c.titleHi.lowercase().contains(q) ||
+                    c.detailEn.lowercase().contains(q) ||
+                    c.detailHi.lowercase().contains(q)
+                ) {
+                    add(
+                        GlobalSearchHit(
+                            id = "cf_${c.id}",
+                            badge = "Constitution • ${c.refLabel}",
+                            title = "${c.titleEn} • ${c.titleHi}",
+                            subtitle = c.detailHi.take(120),
+                            target = ActiveToolOverlay.CONSTITUTION_DIGEST
+                        )
+                    )
+                }
+            }
+            com.example.data.AdvanceContentHub.hundredWaves.forEach { w ->
+                if (
+                    w.titleEn.lowercase().contains(q) ||
+                    w.titleHi.lowercase().contains(q) ||
+                    w.factEn.lowercase().contains(q) ||
+                    w.factHi.lowercase().contains(q) ||
+                    w.domainLabel.lowercase().contains(q) ||
+                    w.examTag.lowercase().contains(q)
+                ) {
+                    add(
+                        GlobalSearchHit(
+                            id = "hw_${w.waveNumber}",
+                            badge = "Wave #${w.waveNumber} • ${w.domainLabel}",
+                            title = "${w.titleEn} • ${w.titleHi}",
+                            subtitle = w.factHi.take(120),
+                            target = ActiveToolOverlay.ADVANCE_CONTENT_VAULT
+                        )
+                    )
+                }
+            }
+            com.example.data.CbseBooksCatalog.allBooks.forEach { b ->
+                if (b.titleEn.lowercase().contains(q) || b.titleHi.lowercase().contains(q) || b.descriptionEn.lowercase().contains(q) || b.group.lowercase().contains(q)) {
+                    add(GlobalSearchHit("cbse_${b.id}", "Books/PDF • ${b.group}", "${b.titleEn} • ${b.titleHi}", b.descriptionEn.take(120), ActiveToolOverlay.SUBJECT_EBOOKS))
+                }
+            }
+            com.example.data.OldPapersWithSolutionsCatalog.allPapers.forEach { p ->
+                if (p.titleEn.lowercase().contains(q) || p.titleHi.lowercase().contains(q) || p.examGroup.lowercase().contains(q) || p.yearAndShift.lowercase().contains(q)) {
+                    val target = when (p.track) {
+                        com.example.data.OldPaperTrack.PGDCA -> ActiveToolOverlay.VGU_PGDCA_HUB
+                        com.example.data.OldPaperTrack.BLIS -> ActiveToolOverlay.VMOU_BLIS_HUB
+                        com.example.data.OldPaperTrack.CET -> ActiveToolOverlay.RSSB_CET12_HUB
+                    }
+                    add(GlobalSearchHit("op_${p.id}", "Old Papers • ${p.examGroup}", "${p.titleEn} • ${p.titleHi}", p.yearAndShift, target))
+                }
+            }
+            com.example.data.StudentSuperContentCatalog.allItems.forEach { s ->
+                if (s.titleEn.lowercase().contains(q) || s.titleHi.lowercase().contains(q) || s.bodyEn.lowercase().contains(q) || s.bodyHi.lowercase().contains(q)) {
+                    add(GlobalSearchHit("sc_${s.id}", "1000 Pack • ${s.badge}", "${s.titleEn} • ${s.titleHi}", s.bodyEn.take(120), ActiveToolOverlay.ADVANCE_CONTENT_VAULT))
+                }
+            }
+            com.example.data.ThousandCapsuleMasteryEngine.allCapsules.forEach { m ->
+                if (m.titleEn.lowercase().contains(q) || m.titleHi.lowercase().contains(q) || m.bodyEn.lowercase().contains(q) || m.bodyHi.lowercase().contains(q)) {
+                    add(GlobalSearchHit("mc_${m.id}", "1000 Pack • M${m.number}", "${m.titleEn} • ${m.titleHi}", m.bodyEn.take(120), ActiveToolOverlay.ADVANCE_CONTENT_VAULT))
+                }
+            }
+        }.distinctBy { it.id }.filter { hit ->
+            when (activeFilter) {
+                "1000 Pack" -> hit.badge.startsWith("1000 Pack") || hit.badge.startsWith("Wave") || hit.badge.startsWith("Advance")
+                "Books/PDF" -> hit.badge.startsWith("Books/PDF")
+                "Old Papers" -> hit.badge.startsWith("Old Papers")
+                "Constitution" -> hit.badge.startsWith("Constitution")
+                "News/Jobs" -> hit.badge.startsWith("Daily News") || hit.badge.startsWith("The Hindu") || hit.badge.startsWith("FreeJobAlert")
+                else -> true
+            }
+        }.take(60)
     }
 
     Scaffold(
@@ -178,9 +255,23 @@ fun GlobalSearchScreen(
                 modifier = Modifier.fillMaxWidth().testTag("gsearch_input")
             )
 
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                searchFilters.forEach { f ->
+                    FilterChip(
+                        selected = activeFilter == f,
+                        onClick = { activeFilter = f },
+                        label = { Text(f) },
+                        modifier = Modifier.testTag("gsearch_filter_${f.lowercase().replace(Regex("[^a-z0-9]+"), "_")}")
+                    )
+                }
+            }
+
             Text(
-                if (query.length < 2) "Type 2+ characters to search across CET 2026, Rajasthan GK, India Static GK, General Science, Computer GK, 41 Districts, Vocab, Grammar, News & Jobs."
-                else "${results.size} result(s) across all sections",
+                if (query.length < 2) "Type 2+ characters to search 1000 Capsules, CBSE Books (PDF/TXT), VMOU/VGU Old Papers, Constitution, Districts, News & Jobs."
+                else "${results.size} result(s) matching '$activeFilter'",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -73,6 +73,8 @@ import com.example.data.model.computeStreakDays
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.FloatingTranslatorPill
 import com.example.ui.components.GlobalTranslatorBottomSheet
+import com.example.ui.components.PinchToZoomContainer
+import com.example.ui.components.CONTENT_ZOOM_DEFAULT
 import com.example.ui.components.SettingsBottomSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
@@ -220,32 +222,42 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            ScholarDeskTheme(darkTheme = useDark) {
-                var showSignInOverlay by remember { mutableStateOf(false) }
-                if (showSignInOverlay && currentUser == null) {
-                    AuthScreen(
-                        onAuthSuccess = {
-                            currentUser = firebaseAuth?.currentUser
-                            showSignInOverlay = false
-                        },
-                        onContinueAsGuest = {
-                            showSignInOverlay = false
-                        }
-                    )
-                } else {
-                    val userKey = currentUser?.uid ?: "guest"
-                    key(userKey) {
-                        ScholarDeskApp(
-                            user = currentUser,
-                            userKey = userKey,
-                            repository = repository,
-                            cloudRepo = cloudRepo,
-                            aiService = aiService,
-                            prefsStore = prefsStore,
-                            networkMonitor = networkMonitor,
-                            darkModeOverride = darkModeOverride,
-                            onRequestSignIn = { showSignInOverlay = true }
+            val contentLanguage by prefsStore.contentLanguageFlow.collectAsStateWithLifecycle(
+                initialValue = com.example.data.ContentLanguage.BOTH
+            )
+            LaunchedEffect(contentLanguage) {
+                aiService.defaultContentLanguage = contentLanguage
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.example.data.LocalStudyLanguage provides contentLanguage
+            ) {
+                ScholarDeskTheme(darkTheme = useDark) {
+                    var showSignInOverlay by remember { mutableStateOf(false) }
+                    if (showSignInOverlay && currentUser == null) {
+                        AuthScreen(
+                            onAuthSuccess = {
+                                currentUser = firebaseAuth?.currentUser
+                                showSignInOverlay = false
+                            },
+                            onContinueAsGuest = {
+                                showSignInOverlay = false
+                            }
                         )
+                    } else {
+                        val userKey = currentUser?.uid ?: "guest"
+                        key(userKey) {
+                            ScholarDeskApp(
+                                user = currentUser,
+                                userKey = userKey,
+                                repository = repository,
+                                cloudRepo = cloudRepo,
+                                aiService = aiService,
+                                prefsStore = prefsStore,
+                                networkMonitor = networkMonitor,
+                                darkModeOverride = darkModeOverride,
+                                onRequestSignIn = { showSignInOverlay = true }
+                            )
+                        }
                     }
                 }
             }
@@ -313,6 +325,7 @@ private fun ScholarDeskApp(
     val hindiMode by prefsStore.hindiModeFlow.collectAsStateWithLifecycle(initialValue = false)
     val targetExamName by prefsStore.targetExamNameFlow.collectAsStateWithLifecycle(initialValue = "RSSB CET Grad / RRB NTPC")
     val targetExamDateIso by prefsStore.targetExamDateIsoFlow.collectAsStateWithLifecycle(initialValue = "2027-02-15")
+    val contentZoomScale by prefsStore.contentZoomFlow.collectAsStateWithLifecycle(initialValue = CONTENT_ZOOM_DEFAULT)
     val homeStats by repository.homeStats.collectAsStateWithLifecycle(initialValue = HomeStats())
     val recentDecks by prepViewModel.decks.collectAsStateWithLifecycle()
     val allCards by prepViewModel.allCards.collectAsStateWithLifecycle()
@@ -442,7 +455,11 @@ private fun ScholarDeskApp(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                PinchToZoomContainer(
+                    committedZoom = contentZoomScale,
+                    onZoomCommit = { newScale -> scope.launch { prefsStore.setContentZoom(newScale) } },
+                    modifier = Modifier.weight(1f).fillMaxSize()
+                ) {
                     val overlay = activeOverlay
                     if (overlay != null) {
                         when (overlay) {
@@ -854,7 +871,8 @@ private fun ScholarDeskApp(
                                 onBack = { activeOverlay = null }
                             )
                             ActiveToolOverlay.CONSTITUTION_DIGEST -> ConstitutionDigestScreen(
-                                onBack = { activeOverlay = null }
+                                onBack = { activeOverlay = null },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                             ActiveToolOverlay.RAJ_ADMIN_ECONOMY -> RajAdminEconomyScreen(
                                 onBack = { activeOverlay = null }
@@ -1074,12 +1092,16 @@ private fun ScholarDeskApp(
             darkModeOverride = darkModeOverride,
             preferredCitation = preferredCitation,
             isOnline = isOnline,
+            contentLanguage = com.example.data.LocalStudyLanguage.current,
+            contentZoomScale = contentZoomScale,
             signedInName = user?.displayName,
             signedInEmail = user?.email,
             onDismiss = { showSettings = false },
             onSaveStudentName = { name -> scope.launch { prefsStore.setStudentName(name) } },
             onThemeChange = { override -> scope.launch { prefsStore.setThemeMode(override) } },
             onCitationChange = { style -> scope.launch { prefsStore.setCitationStyle(style) } },
+            onContentLanguageChange = { lang -> scope.launch { prefsStore.setContentLanguage(lang) } },
+            onContentZoomChange = { scale -> scope.launch { prefsStore.setContentZoom(scale) } },
             onExportBackup = { backupSaveLauncher.launch("ScholarDesk_Backup.json") },
             onRestoreBackup = { backupRestoreLauncher.launch(arrayOf("application/json", "text/plain")) },
             onCheckUpdates = { showUpdateDialog = true },

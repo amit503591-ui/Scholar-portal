@@ -272,6 +272,6 @@ object SubjectBooksLibrary {
             }
         )
 
-        coreBooks + rssbSubBook + vguPgdcaBook + vmouBlisBook + cetPdfBlueprintsBook
+        coreBooks + CbseBooksCatalog.allBooks + rssbSubBook + vguPgdcaBook + vmouBlisBook + cetPdfBlueprintsBook
     }
 }

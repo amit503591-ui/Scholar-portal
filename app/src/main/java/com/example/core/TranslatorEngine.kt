@@ -3,6 +3,7 @@ package com.example.core
 import com.example.data.BilingualVocabCatalog
 import com.example.data.CetQaBilingualHelper
 import com.example.data.RegionalGlossaryCatalog
+import com.example.data.TranslatorLexiconCatalog
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.ThinkingLevel
@@ -25,7 +26,12 @@ data class TranslationResult(
     val resolvedDirection: TranslationDirection,
     val note: String = "",
     val isLive: Boolean = false,
-    val sourceLabel: String = "Offline Glossary"
+    val sourceLabel: String = "Offline Glossary",
+    val synonyms: List<String> = emptyList(),
+    val antonyms: List<String> = emptyList(),
+    val paryayvachi: List<String> = emptyList(),
+    val vilom: List<String> = emptyList(),
+    val muhavare: List<String> = emptyList()
 )
 
 object TranslatorEngine {
@@ -209,14 +215,18 @@ object TranslatorEngine {
             modelName = "gemini-3.5-flash-lite",
             systemInstruction = content {
                 text(
-                    "You are a fast, accurate English–Hindi exam & everyday translator inside a study app. " +
-                        "Respond with strictly TWO concise lines when helpful, or ONE line for short phrases:\n" +
+                    "You are a fast, accurate English–Hindi exam translator & vocabulary coach. " +
+                        "Respond strictly using these labeled lines (omit a line only if not applicable):\n" +
                         "TRANSLATION: <natural, accurate translation>\n" +
-                        "NOTE: <1 short line giving key synonym, grammar tip, or Hindi/English pronunciation — omit if trivial>"
+                        "SYNONYMS: <2-4 comma-separated English synonyms>\n" +
+                        "ANTONYMS: <2-4 comma-separated English antonyms>\n" +
+                        "PARYAYVACHI: <3-5 comma-separated Hindi पर्यायवाची in Devanagari>\n" +
+                        "VILOM: <1-3 comma-separated Hindi विलोमशब्द in Devanagari>\n" +
+                        "NOTE: <1 short grammar/usage/idiom tip>"
                 )
             },
             generationConfig = generationConfig {
-                maxOutputTokens = 400
+                maxOutputTokens = 520
                 thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
             }
         )
@@ -270,7 +280,21 @@ object TranslatorEngine {
         }
 
         // Graceful offline dictionary / phrase fallback
-        return translateOffline(text, resolved)
+        return attachLexicon(translateOffline(text, resolved), text)
+    }
+
+    private fun attachLexicon(res: TranslationResult, rawQuery: String): TranslationResult {
+        val local = TranslatorLexiconCatalog.lookup(rawQuery)
+        val localFromTranslated = if (res.translatedText.isNotBlank() && res.translatedText.length <= 40) {
+            TranslatorLexiconCatalog.lookup(res.translatedText)
+        } else null
+        return res.copy(
+            synonyms = (res.synonyms + local.synonyms + localFromTranslated?.synonyms.orEmpty()).distinct().take(6),
+            antonyms = (res.antonyms + local.antonyms + localFromTranslated?.antonyms.orEmpty()).distinct().take(6),
+            paryayvachi = (res.paryayvachi + local.paryayvachi + localFromTranslated?.paryayvachi.orEmpty()).distinct().take(6),
+            vilom = (res.vilom + local.vilom + localFromTranslated?.vilom.orEmpty()).distinct().take(4),
+            muhavare = (res.muhavare + local.muhavare + localFromTranslated?.muhavare.orEmpty()).distinct().take(3)
+        )
     }
 
     private suspend fun translateWithCloud(text: String, resolved: TranslationDirection): TranslationResult? {
@@ -293,19 +317,33 @@ object TranslatorEngine {
         if (responseText.isBlank()) return null
 
         val lines = responseText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        fun parseList(prefix: String): List<String> =
+            lines.firstOrNull { it.startsWith(prefix, ignoreCase = true) }
+                ?.substringAfter(":")?.split(",", "،", "|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() && !it.equals("none", ignoreCase = true) && it != "N/A" }
+                .orEmpty()
+
         val trLine = lines.firstOrNull { it.startsWith("TRANSLATION:", ignoreCase = true) }
             ?.substringAfter(":")?.trim()
         val noteLine = lines.firstOrNull { it.startsWith("NOTE:", ignoreCase = true) }
             ?.substringAfter(":")?.trim().orEmpty()
 
         val finalTranslation = trLine?.takeIf { it.isNotBlank() } ?: responseText
-        return TranslationResult(
-            sourceText = text,
-            translatedText = finalTranslation,
-            resolvedDirection = resolved,
-            note = noteLine,
-            isLive = true,
-            sourceLabel = "Live AI Translation"
+        return attachLexicon(
+            TranslationResult(
+                sourceText = text,
+                translatedText = finalTranslation,
+                resolvedDirection = resolved,
+                note = noteLine,
+                isLive = true,
+                sourceLabel = "Live AI Translation",
+                synonyms = parseList("SYNONYMS:"),
+                antonyms = parseList("ANTONYMS:"),
+                paryayvachi = parseList("PARYAYVACHI:"),
+                vilom = parseList("VILOM:")
+            ),
+            text
         )
     }
 
@@ -321,7 +359,10 @@ object TranslatorEngine {
                 val note = vocabCard?.meaningHi?.takeIf { it.isNotBlank() }
                     ?: vocabCard?.meaningEn?.takeIf { it.isNotBlank() }
                     ?: "Exact exam glossary match"
-                return TranslationResult(text, exact, resolved, note, false, "Offline Exam Glossary")
+                return attachLexicon(
+                    TranslationResult(text, exact, resolved, note, false, "Offline Exam Glossary"),
+                    text
+                )
             }
 
             // Partial word-by-word glossary replacement + existing helper
@@ -362,7 +403,10 @@ object TranslatorEngine {
                     it.frontHi.split("/", ",").any { part -> part.trim().equals(text, ignoreCase = true) }
                 }
                 val note = vocabCard?.meaningEn?.takeIf { it.isNotBlank() } ?: "Exact exam glossary match"
-                return TranslationResult(text, exact, resolved, note, false, "Offline Exam Glossary")
+                return attachLexicon(
+                    TranslationResult(text, exact, resolved, note, false, "Offline Exam Glossary"),
+                    text
+                )
             }
 
             val words = text.split(Regex("\\s+"))

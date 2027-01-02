@@ -110,7 +110,7 @@ object LastReadTracker {
         ActiveToolOverlay.COMPARISON_MATRICES -> "Comparison Matrices" to "तुलनात्मक सारणियाँ"
         ActiveToolOverlay.ELIMINATION_COACH -> "Elimination Trap Coach" to "विकल्प विलोपन कोच"
         ActiveToolOverlay.AUDIO_PODCAST_PLAYER -> "Bilingual Audio Podcasts" to "द्विभाषी ऑडियो पॉडकास्ट"
-        ActiveToolOverlay.CONSTITUTION_DIGEST -> "Constitution & Cases Digest" to "संविधान व प्रमुख निर्णय"
+        ActiveToolOverlay.CONSTITUTION_DIGEST -> "Full Constitution Facts" to "पूर्ण संविधान तथ्य कोष"
         ActiveToolOverlay.RAJ_ADMIN_ECONOMY -> "Raj Admin & Economy Hub" to "राजस्थान प्रशासन व अर्थव्यवस्था"
         ActiveToolOverlay.REASONING_DI_LAB -> "Reasoning & DI Chart Lab" to "तर्कशक्ति व ग्राफ (DI) लैब"
         ActiveToolOverlay.SCIENCE_DIAGRAMS_LAB -> "Science & CS Visual Lab" to "विज्ञान व कंप्यूटर आरेख लैब"
@@ -121,7 +121,7 @@ object LastReadTracker {
         ActiveToolOverlay.RESUME_MAKER -> "Smart Resume Maker" to "स्मार्ट रिज़्यूमे / बायोडाटा मेकर"
         ActiveToolOverlay.IMAGE_PDF_CONVERTER -> "Image ⇄ PDF Converter" to "इमेज ⇄ PDF कन्वर्टर"
         ActiveToolOverlay.MOBILE_PRINT -> "Mobile Print Studio" to "मोबाइल प्रिंट (Wi-Fi / USB)"
-        ActiveToolOverlay.ADVANCE_CONTENT_VAULT -> "Advance Content Vault (51 Packs)" to "उन्नत अध्ययन कोष (51 पैक)"
+        ActiveToolOverlay.ADVANCE_CONTENT_VAULT -> "Advance Vault (51 Packs • 1000 Capsules)" to "उन्नत अध्ययन कोष (51 पैक • 1000 कैप्सूल)"
         else -> overlay.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() } to "अध्ययन मॉड्यूल"
     }
 }

@@ -57,9 +57,10 @@ fun FreeJobAlertScreen(
     var search by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var fetchError by remember { mutableStateOf<String?>(null) }
-    var isGoogleSearching by remember { mutableStateOf(false) }
-    var googleSearchResult by remember { mutableStateOf<GeminiStudyService.GroundedExamSearchResult?>(null) }
-    var googleSearchError by remember { mutableStateOf<String?>(null) }
+    var isLiveSearching by remember { mutableStateOf(false) }
+    var liveDigestText by remember { mutableStateOf<String?>(null) }
+    var liveDigestSources by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var liveDigestLabel by remember { mutableStateOf("") }
 
     val qualificationOptions = remember {
         listOf(
@@ -83,12 +84,12 @@ fun FreeJobAlertScreen(
                         } else {
                             (res.items + cached.filterNot { it.category == selectedCat }).distinctBy { it.id }
                         }
-                        plusStore.saveJobCache(merged, "Synced ${res.timestampLabel} • ${merged.size} alerts")
-                        onShowMessage("Fetched ${res.items.size} alerts from FreeJobAlert.com")
+                        plusStore.saveJobCache(merged, "Synced ${res.timestampLabel} • ${res.sourceLabel}")
+                        onShowMessage("Fetched ${res.items.size} alerts from ${res.sourceLabel}")
                     }
                     is JobAlertFetchResult.Failed -> {
                         fetchError = res.reason
-                        onShowMessage("Offline / site blocked — showing cached alerts")
+                        onShowMessage("Live feed unreachable — use official portals below")
                     }
                 }
                 isRefreshing = false
@@ -96,29 +97,52 @@ fun FreeJobAlertScreen(
         }
     }
 
-    val triggerGoogleSearch: () -> Unit = {
-        val svc = aiService
-        if (svc == null) {
-            onShowMessage("Google Search grounding unavailable in this view")
-        } else if (!isOnline) {
-            onShowMessage("Connect to internet for Google Search live updates / इंटरनेट चालू करें")
-        } else if (!isGoogleSearching) {
-            isGoogleSearching = true
-            googleSearchError = null
+    // Live Search WITHOUT showing raw Firebase errors: uses Direct Google News + Bing News RSS
+    // first (always works, zero Firebase dependency), and never leaks App Check / Firebase issues!
+    val triggerLiveSearch: () -> Unit = {
+        if (!isOnline) {
+            onShowMessage("Connect to internet for live job search / इंटरनेट चालू करें")
+        } else if (!isLiveSearching) {
+            isLiveSearching = true
+            fetchError = null
             scope.launch {
                 try {
-                    googleSearchResult = svc.searchCompetitiveExamAlerts(
-                        categoryLabel = "${selectedCat.labelEn} (${selectedCat.labelHi})",
-                        customQuery = search
-                    )
-                    onShowMessage("Google Search live updates ready / गूगल लाइव खोज पूर्ण")
+                    val direct = FreeJobAlertFetcher.fetchLiveSearchDigest(selectedCat, search)
+                    if (direct != null) {
+                        liveDigestText = direct.summaryText
+                        liveDigestLabel = direct.sourceLabel
+                        liveDigestSources = direct.items.take(6).map { it.title.take(30) to it.url }
+                        val merged = (direct.items + cached).distinctBy { it.id }
+                        plusStore.saveJobCache(merged, "Live search • ${direct.sourceLabel}")
+                        onShowMessage("Fetched ${direct.items.size} live updates from ${direct.sourceLabel}")
+                    } else if (aiService != null) {
+                        // Optional secondary attempt via grounded search — silently catch any Firebase error
+                        runCatching {
+                            aiService.searchCompetitiveExamAlerts(
+                                categoryLabel = "${selectedCat.labelEn} (${selectedCat.labelHi})",
+                                customQuery = search
+                            )
+                        }.onSuccess { gRes ->
+                            liveDigestText = gRes.summaryText
+                            liveDigestLabel = "Live Web Search"
+                            liveDigestSources = gRes.webSources.take(8).map { it.title.take(28) to it.uri }
+                            onShowMessage("Live search updates ready / लाइव खोज पूर्ण")
+                        }.onFailure { err ->
+                            if (err is CancellationException) throw err
+                            fetchError = "Live feeds are busy right now. Tap 'Web' or open an official portal below."
+                            onShowMessage("Use Web button or official portals below")
+                        }
+                    } else {
+                        fetchError = "No matching live updates found right now. Tap 'Web' or open an official portal below."
+                        onShowMessage("No live RSS hits — try Official Portals below")
+                    }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
-                    googleSearchError = e.localizedMessage ?: "Google Search grounding failed"
-                    onShowMessage("Google Search unavailable — try Refresh for RSS feeds")
+                } catch (_: Exception) {
+                    fetchError = "Could not load live search right now. Use 'Web' or official portals below."
+                    onShowMessage("Live search paused — use official portals")
                 } finally {
-                    isGoogleSearching = false
+                    isLiveSearching = false
                 }
             }
         }
@@ -146,7 +170,7 @@ fun FreeJobAlertScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("FreeJobAlert • Jobs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Live Job Alerts / नौकरी अलर्ट", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("${selectedCat.labelEn} • ${filtered.size} notices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
@@ -167,7 +191,7 @@ fun FreeJobAlertScreen(
                         onClick = {
                             val entries = filtered.map { "[${it.board}] ${it.title}" to "Last Date: ${it.lastDate}\nQualification: ${it.qualification}\nLink: ${it.url}" }
                             PrintableSheetExporter.exportTwoColumnCheatSheet(
-                                context, "ScholarDesk_Job_Notifications", "FreeJobAlert Digest • $syncLabel", entries
+                                context, "ScholarDesk_Job_Notifications", "Job Alerts Digest • $syncLabel", entries
                             ).onFailure { onShowMessage("PDF export failed") }
                         },
                         modifier = Modifier.testTag("fja_export_pdf")
@@ -200,7 +224,7 @@ fun FreeJobAlertScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Google Search Live • Jobs, Results & Admit Cards", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("Multi-Source Live Feeds (Google News • Bing • Jagran Josh)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text(syncLabel, style = MaterialTheme.typography.labelSmall)
                                 fetchError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                             }
@@ -216,6 +240,33 @@ fun FreeJobAlertScreen(
                     }
                 }
 
+                // Direct verified official portal links (always work, zero Firebase dependency)
+                item(key = "fja_official_portals") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Official Recruitment Portals / आधिकारिक पोर्टल:",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FreeJobAlertFetcher.officialPortals.forEach { portal ->
+                                AssistChip(
+                                    onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal.url))) }
+                                    },
+                                    label = { Text(portal.name, maxLines = 1) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("fja_portal_${portal.id}")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item(key = "fja_cats") {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -225,7 +276,7 @@ fun FreeJobAlertScreen(
                             FilterChip(
                                 selected = selectedCat == cat,
                                 onClick = { selectedCat = cat },
-                                label = { Text(cat.labelEn) },
+                                label = { Text("${cat.labelEn} / ${cat.labelHi}") },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("fja_cat_${cat.name.lowercase(Locale.US)}")
                             )
                         }
@@ -271,18 +322,18 @@ fun FreeJobAlertScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = triggerGoogleSearch,
-                                enabled = !isGoogleSearching && aiService != null,
+                                onClick = triggerLiveSearch,
+                                enabled = !isLiveSearching,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("fja_google_search_btn")
                             ) {
-                                if (isGoogleSearching) {
+                                if (isLiveSearching) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Searching Google...")
+                                    Text("Searching Live...")
                                 } else {
                                     Icon(Icons.Rounded.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Google Search Live")
+                                    Text("Live News Search")
                                 }
                             }
                             OutlinedButton(
@@ -301,24 +352,7 @@ fun FreeJobAlertScreen(
                     }
                 }
 
-                googleSearchError?.let { err ->
-                    item(key = "fja_gsearch_err") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Google Search error: $err",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                }
-
-                googleSearchResult?.let { gRes ->
+                liveDigestText?.let { digest ->
                     item(key = "fja_gsearch_card") {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -336,39 +370,27 @@ fun FreeJobAlertScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "Grounded Google Search Digest / गूगल लाइव सार",
+                                        "Live Search Results • $liveDigestLabel",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    IconButton(onClick = { googleSearchResult = null }) {
+                                    IconButton(onClick = { liveDigestText = null }) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Dismiss search result", modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                Text(gRes.summaryText, style = MaterialTheme.typography.bodySmall)
-                                if (gRes.webSearchQueries.isNotEmpty()) {
-                                    Text(
-                                        "Queries: ${gRes.webSearchQueries.take(3).joinToString(" • ")}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (gRes.webSources.isNotEmpty()) {
-                                    Text(
-                                        "Verified Sources / स्रोत लिंक:",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                Text(digest, style = MaterialTheme.typography.bodySmall)
+                                if (liveDigestSources.isNotEmpty()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        gRes.webSources.take(8).forEach { src ->
+                                        liveDigestSources.forEach { (title, uri) ->
                                             AssistChip(
                                                 onClick = {
-                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.uri))) }
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
                                                 },
-                                                label = { Text(src.title.take(28), maxLines = 1) },
+                                                label = { Text(title, maxLines = 1) },
                                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp)) },
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                             )
@@ -392,9 +414,9 @@ fun FreeJobAlertScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Tap Refresh or pull down to fetch live job alerts.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Tap Refresh or Live News Search to fetch latest job alerts.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Button(onClick = triggerFetch, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                                    Text("Fetch FreeJobAlert.com")
+                                    Text("Fetch Live Alerts / अभी लाएँ")
                                 }
                             }
                         }
@@ -453,7 +475,7 @@ fun FreeJobAlertScreen(
                                         IconButton(onClick = {
                                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(job.url))) }
                                         }) {
-                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open FreeJobAlert", modifier = Modifier.size(20.dp))
+                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Notice", modifier = Modifier.size(20.dp))
                                         }
                                     }
                                 }

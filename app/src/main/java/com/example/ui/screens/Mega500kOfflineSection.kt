@@ -91,7 +91,8 @@ fun Mega500kOfflineSection(
     }
     var pageIndex by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
-    var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
+    val globalStudyLang = com.example.data.LocalStudyLanguage.current
+    var contentLang by remember(globalStudyLang) { mutableStateOf(globalStudyLang) }
     var revealAll by remember { mutableStateOf(true) }
     var showJump by remember { mutableStateOf(false) }
     var jumpInput by remember { mutableStateOf("") }

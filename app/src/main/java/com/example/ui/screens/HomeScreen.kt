@@ -336,8 +336,8 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("EN ⇄ हिंदी Translator / द्विभाषी अनुवादक", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("Available on Home page • अंग्रेज़ी ⇄ हिंदी त्वरित अनुवाद", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
+                            Text("EN ⇄ हिंदी Translator • Synonyms & पर्यायवाची", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("Home page only • Antonyms • विलोमशब्द • मुहावरे व लोकोक्तियाँ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f))
                         }
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open Translator", tint = MaterialTheme.colorScheme.tertiary)
                     }
@@ -815,7 +815,7 @@ fun HomeScreen(
                         QuickToolCard(
                             icon = Icons.Rounded.MenuBook,
                             title = "eBooks",
-                            subtitle = "16 PDF Books",
+                            subtitle = "CBSE • PDF/TXT",
                             tint = MaterialTheme.colorScheme.secondary,
                             container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                             onClick = { onOpenToolOverlay(ActiveToolOverlay.SUBJECT_EBOOKS) },
@@ -1903,8 +1903,8 @@ fun HomeScreen(
                     )
                     QuickToolCard(
                         icon = Icons.Rounded.MenuBook,
-                        title = "Advance Content Vault — 51 Bilingual Packs",
-                        subtitle = "उन्नत अध्ययन कोष • 250 नोट्स • 80 Auto-Quiz MCQs (CET/RPSC/NTPC/SSC/PGDCA/BLIS)",
+                        title = "Advance Content Vault — 51 Packs • 1000 Capsules",
+                        subtitle = "1000 कोष • CBSE PYQ/Lab • RJ बजट • VMOU/VGU वाइवा • 1–3–7d SRS PDF बाइंडर",
                         tint = MaterialTheme.colorScheme.primary,
                         container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                         onClick = { onOpenToolOverlay(ActiveToolOverlay.ADVANCE_CONTENT_VAULT) },
@@ -2094,8 +2094,8 @@ fun HomeScreen(
                         )
                         CompactHubTile(
                             icon = Icons.Rounded.AccountBalance,
-                            title = "Polity Digest",
-                            subtitle = "संविधान व वाद",
+                            title = "Constitution",
+                            subtitle = "पूर्ण संविधान तथ्य",
                             container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                             tint = MaterialTheme.colorScheme.primary,
                             onClick = { onOpenToolOverlay(ActiveToolOverlay.CONSTITUTION_DIGEST) },

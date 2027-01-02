@@ -30,11 +30,12 @@ import com.example.core.TranslationDirection
 import com.example.core.TranslationResult
 import com.example.core.TranslatorEngine
 import com.example.core.rememberStudyAudioPlayer
+import com.example.data.TranslatorLexiconCatalog
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Draggable global EN⇄HI Translator pill rendered over every screen in ScholarDesk.
+ * Draggable global EN⇄HI Translator pill rendered on Home.
  */
 @Composable
 fun FloatingTranslatorPill(
@@ -133,6 +134,8 @@ fun TranslatorSheetContent(
     var isLoading by remember { mutableStateOf(false) }
     var currentResult by remember { mutableStateOf<TranslationResult?>(null) }
     val history = remember { mutableStateListOf<TranslationResult>() }
+    // 0 = Synonyms/Antonyms, 1 = पर्यायवाची, 2 = विलोमशब्द, 3 = मुहावरे
+    var lexiconTab by remember { mutableIntStateOf(0) }
 
     fun runTranslate(textOverride: String? = null, dirOverride: TranslationDirection? = null) {
         val textToTranslate = (textOverride ?: input).trim()
@@ -152,7 +155,7 @@ fun TranslatorSheetContent(
     }
 
     val quickSamples = remember {
-        listOf("Notification", "Amendment", "Benevolent", "पर्यावरण", "संविधान", "अधिसूचना")
+        listOf("Benevolent", "Diligent", "Abundant", "कमल", "सूर्य", "उत्कर्ष", "अंगूठा दिखाना")
     }
 
     Column(
@@ -160,7 +163,7 @@ fun TranslatorSheetContent(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -178,9 +181,9 @@ fun TranslatorSheetContent(
                     )
                 }
                 Column {
-                    Text("EN ⇄ हिंदी Translator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("EN ⇄ हिंदी Translator & Lexicon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        if (isOnline) "Live AI + Offline Exam Glossary" else "Offline Exam Glossary Mode",
+                        "Synonyms • Antonyms • पर्यायवाची • विलोमशब्द • मुहावरे",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -235,10 +238,10 @@ fun TranslatorSheetContent(
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },
-            label = { Text("Type or paste English / हिंदी text") },
-            placeholder = { Text("e.g. Fundamental Rights or लोक प्रशासन") },
+            label = { Text("Type or paste English / हिंदी word or sentence") },
+            placeholder = { Text("e.g. Benevolent, कमल, उत्कर्ष, मुहावरा...") },
             minLines = 2,
-            maxLines = 5,
+            maxLines = 4,
             trailingIcon = {
                 if (input.isNotEmpty()) {
                     IconButton(onClick = { input = "" }) {
@@ -278,7 +281,7 @@ fun TranslatorSheetContent(
                     Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(if (isLoading) "Translating..." else "Translate")
+                Text(if (isLoading) "Translating..." else "Translate & Synonyms")
             }
         }
 
@@ -299,7 +302,7 @@ fun TranslatorSheetContent(
             }
         }
 
-        // Result card
+        // Result card WITH Synonyms, Antonyms, पर्यायवाची, विलोमशब्द & मुहावरे
         currentResult?.let { res ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -322,8 +325,16 @@ fun TranslatorSheetContent(
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Listen", modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(res.translatedText))
-                                onShowMessage("Translation copied")
+                                val full = buildString {
+                                    append("${res.sourceText} → ${res.translatedText}")
+                                    if (res.synonyms.isNotEmpty()) append("\nSynonyms: ${res.synonyms.joinToString(", ")}")
+                                    if (res.antonyms.isNotEmpty()) append("\nAntonyms: ${res.antonyms.joinToString(", ")}")
+                                    if (res.paryayvachi.isNotEmpty()) append("\nपर्यायवाची: ${res.paryayvachi.joinToString(", ")}")
+                                    if (res.vilom.isNotEmpty()) append("\nविलोमशब्द: ${res.vilom.joinToString(", ")}")
+                                    if (res.muhavare.isNotEmpty()) append("\nमुहावरे: ${res.muhavare.joinToString(" | ")}")
+                                }
+                                clipboard.setText(AnnotatedString(full))
+                                onShowMessage("Copied with synonyms & antonyms")
                             }) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(18.dp))
                             }
@@ -356,6 +367,21 @@ fun TranslatorSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (res.synonyms.isNotEmpty()) {
+                        LexiconBadgeBlock("Synonyms / समानार्थी", res.synonyms.joinToString(" • "))
+                    }
+                    if (res.antonyms.isNotEmpty()) {
+                        LexiconBadgeBlock("Antonyms / विपरीतार्थक", res.antonyms.joinToString(" • "))
+                    }
+                    if (res.paryayvachi.isNotEmpty()) {
+                        LexiconBadgeBlock("पर्यायवाची शब्द", res.paryayvachi.joinToString(" • "))
+                    }
+                    if (res.vilom.isNotEmpty()) {
+                        LexiconBadgeBlock("विलोमशब्द", res.vilom.joinToString(" • "))
+                    }
+                    if (res.muhavare.isNotEmpty()) {
+                        LexiconBadgeBlock("संबंधित मुहावरे / लोकोक्तियाँ", res.muhavare.joinToString("\n"))
+                    }
                 }
             }
         }
@@ -363,7 +389,7 @@ fun TranslatorSheetContent(
         // Session history
         if (history.isNotEmpty()) {
             Text("Recent Translations", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            history.take(5).forEach { h ->
+            history.take(4).forEach { h ->
                 Surface(
                     onClick = {
                         input = h.sourceText
@@ -386,6 +412,119 @@ fun TranslatorSheetContent(
                     }
                 }
             }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        // Most Asked Exam Lexicon Browser inside Home Translator
+        Text(
+            "Most Asked Exam Bank / सर्वाधिक पूछे गए शब्द",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                0 to "Syn & Ant (25)",
+                1 to "पर्यायवाची (25)",
+                2 to "विलोमशब्द (25)",
+                3 to "मुहावरे व लोकोक्ति (25)"
+            ).forEach { (idx, label) ->
+                FilterChip(
+                    selected = lexiconTab == idx,
+                    onClick = { lexiconTab = idx },
+                    label = { Text(label) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lexicon_tab_$idx")
+                )
+            }
+        }
+
+        when (lexiconTab) {
+            0 -> TranslatorLexiconCatalog.englishSynAnt.forEach { e ->
+                Surface(
+                    onClick = {
+                        input = e.word
+                        runTranslate(e.word, TranslationDirection.EN_TO_HI)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${e.word} — ${e.meaningHi}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("Syn: ${e.synonyms.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Ant: ${e.antonyms.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            1 -> TranslatorLexiconCatalog.hindiParyayvachi.forEach { p ->
+                Surface(
+                    onClick = {
+                        input = p.word
+                        runTranslate(p.word, TranslationDirection.HI_TO_EN)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${p.word} (${p.meaningEn})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(p.synonyms.joinToString(" • "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            2 -> TranslatorLexiconCatalog.hindiVilom.forEach { v ->
+                Surface(
+                    onClick = {
+                        input = v.word
+                        runTranslate(v.word, TranslationDirection.HI_TO_EN)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${v.word}  ↔  ${v.antonym}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(v.meaningEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            else -> TranslatorLexiconCatalog.hindiMuhavare.forEach { m ->
+                Surface(
+                    onClick = {
+                        clipboard.setText(AnnotatedString("${m.idiom} — ${m.meaningHi} (${m.meaningEn})"))
+                        onShowMessage("मुहावरा कॉपी हुआ")
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(m.idiom, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("${m.meaningHi} • ${m.meaningEn}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LexiconBadgeBlock(label: String, value: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

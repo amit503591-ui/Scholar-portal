@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,8 +41,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -264,12 +267,16 @@ fun SettingsBottomSheet(
     darkModeOverride: Boolean?,
     preferredCitation: CitationStyle,
     isOnline: Boolean,
+    contentLanguage: com.example.data.ContentLanguage = com.example.data.ContentLanguage.BOTH,
+    contentZoomScale: Float = CONTENT_ZOOM_DEFAULT,
     signedInName: String? = null,
     signedInEmail: String? = null,
     onDismiss: () -> Unit,
     onSaveStudentName: (String) -> Unit,
     onThemeChange: (Boolean?) -> Unit,
     onCitationChange: (CitationStyle) -> Unit,
+    onContentLanguageChange: ((com.example.data.ContentLanguage) -> Unit)? = null,
+    onContentZoomChange: ((Float) -> Unit)? = null,
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null,
     onCheckUpdates: (() -> Unit)? = null,
@@ -288,6 +295,7 @@ fun SettingsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -344,6 +352,68 @@ fun SettingsBottomSheet(
                             Text(label, style = MaterialTheme.typography.labelMedium)
                         }
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Study Content Language / अध्ययन भाषा",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    com.example.data.ContentLanguage.entries.forEachIndexed { index, lang ->
+                        SegmentedButton(
+                            selected = lang == contentLanguage,
+                            onClick = { onContentLanguageChange?.invoke(lang) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = com.example.data.ContentLanguage.entries.size
+                            ),
+                            modifier = Modifier.testTag("settings_lang_${lang.name.lowercase()}")
+                        ) {
+                            Text(lang.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (onContentZoomChange != null) {
+                val safeZoom = contentZoomScale.coerceIn(CONTENT_ZOOM_MIN, CONTENT_ZOOM_MAX)
+                val zoomPct = (safeZoom * 100f).toInt()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Content Zoom ($zoomPct%)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Slide two fingers outward anywhere to zoom",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            )
+                        }
+                        TextButton(
+                            onClick = { onContentZoomChange(CONTENT_ZOOM_DEFAULT) },
+                            modifier = Modifier.testTag("settings_zoom_reset_btn")
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+                    Slider(
+                        value = safeZoom,
+                        onValueChange = { onContentZoomChange(it) },
+                        valueRange = CONTENT_ZOOM_MIN..CONTENT_ZOOM_MAX,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_zoom_slider")
+                    )
                 }
             }
 

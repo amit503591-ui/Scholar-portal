@@ -113,7 +113,8 @@ fun SubjectFactsScreen(
     var selectedLevel by remember { mutableStateOf("All") }
     var selectedSubject by remember { mutableStateOf("All") }
     var selectedExamTag by remember { mutableStateOf("All") }
-    var contentLang by remember { mutableStateOf(ContentLanguage.BOTH) }
+    val globalStudyLang = com.example.data.LocalStudyLanguage.current
+    var contentLang by remember(globalStudyLang) { mutableStateOf(globalStudyLang) }
     var expandedTopicId by remember { mutableStateOf<String?>(ExamFactsCatalog.allTopics.firstOrNull()?.id) }
     var quickQuizTopic by remember { mutableStateOf<ExamFactTopic?>(null) }
 

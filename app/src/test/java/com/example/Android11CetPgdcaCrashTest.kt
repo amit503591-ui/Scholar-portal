@@ -7,6 +7,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.CetOfflineHubStore
 import com.example.core.StudyAudioPlayer
@@ -83,8 +87,15 @@ class Android11CetPgdcaCrashTest {
         val dupSolvedOld = solvedOld.groupBy { it.id }.filterValues { it.size > 1 }.keys
         assertEquals("Duplicate IDs in OldPapersWithSolutionsCatalog: $dupSolvedOld", emptySet<String>(), dupSolvedOld)
         assertEquals(18, OldPapersWithSolutionsCatalog.papersFor(OldPaperTrack.CET).size)
-        assertEquals(10, OldPapersWithSolutionsCatalog.papersFor(OldPaperTrack.PGDCA).size)
-        assertEquals(8, OldPapersWithSolutionsCatalog.papersFor(OldPaperTrack.BLIS).size)
+        assertEquals(23, OldPapersWithSolutionsCatalog.papersFor(OldPaperTrack.PGDCA).size)
+        assertEquals(16, OldPapersWithSolutionsCatalog.papersFor(OldPaperTrack.BLIS).size)
+        assertTrue(com.example.data.CbseBooksCatalog.allBooks.size >= 20)
+        assertTrue(com.example.data.CbseBooksCatalog.officialPortals.isNotEmpty())
+        val sampleCbse = com.example.data.CbseBooksCatalog.allBooks.first()
+        assertTrue(sampleCbse.buildFullText(com.example.data.ContentLanguage.ENGLISH).contains("CHAPTER 1"))
+        assertTrue(sampleCbse.buildFullText(com.example.data.ContentLanguage.HINDI).isNotBlank())
+        assertTrue(com.example.data.VmouVguExtendedOldPapersCatalog.pgdcaPortals.isNotEmpty())
+        assertTrue(com.example.data.VmouVguExtendedOldPapersCatalog.blisPortals.isNotEmpty())
 
         val books = SubjectBooksLibrary.books
         val dupBooks = books.groupBy { it.id }.filterValues { it.size > 1 }.keys
@@ -637,9 +648,13 @@ class Android11CetPgdcaCrashTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("translator_chip_Notification").performScrollTo().performClick()
+        composeRule.onNodeWithTag("translator_chip_Benevolent").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("translator_chip_पर्यावरण").performScrollTo().performClick()
+        composeRule.onNodeWithTag("translator_chip_कमल").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lexicon_tab_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lexicon_tab_3").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
@@ -897,11 +912,20 @@ class Android11CetPgdcaCrashTest {
     }
 
     @Test
-    fun `advance content vault auto-integrates all 51 bilingual packs, 250 notes and google search categories on API 30`() {
+    fun `advance content vault auto-integrates all 51 bilingual packs, 250 notes, 100 waves, 100 mcqs and pure hindi mode on API 30`() {
         val hub = com.example.data.AdvanceContentHub
         assertEquals(51, hub.allPacks.size)
         assertEquals(250, hub.allEntries.size)
-        assertEquals(80, hub.gradedExamMcqs.size)
+        assertEquals(110, hub.gradedExamMcqs.size)
+        assertEquals(200, hub.hundredWaves.size)
+        assertEquals((1..200).toSet(), hub.hundredWaves.map { it.waveNumber }.toSet())
+        assertTrue(
+            "All 100 waves must have EN + HI title and fact",
+            hub.hundredWaves.all {
+                it.titleEn.isNotBlank() && it.titleHi.isNotBlank() &&
+                    it.factEn.isNotBlank() && it.factHi.isNotBlank()
+            }
+        )
         assertTrue(
             "All advance entries must have EN + HI title and body",
             hub.allEntries.all {
@@ -916,41 +940,167 @@ class Android11CetPgdcaCrashTest {
         assertTrue(hub.entriesForExam("SSC").any { it.packId == "english_voice_narration" })
         assertTrue(hub.entriesForExam("NTPC").any { it.packId == "math_geo_prob_stat" })
 
+        // Verify Full Constitution Facts Catalog (all 8 sections, all bilingual, ScholarPolicyAndEnvCatalog untouched)
+        val constFacts = com.example.data.ConstitutionFullFactsCatalog.allFacts
+        assertTrue("Expected >= 70 constitution facts, got ${constFacts.size}", constFacts.size >= 70)
+        val constTypes = constFacts.map { it.type }.toSet()
+        assertTrue(constTypes.containsAll(listOf("PREAMBLE", "SOURCE", "PART", "SCHEDULE", "ARTICLE", "AMENDMENT", "BODY", "CASE")))
+        assertTrue(
+            "All constitution facts must be bilingual",
+            constFacts.all { it.titleEn.isNotBlank() && it.titleHi.isNotBlank() && it.detailEn.isNotBlank() && it.detailHi.isNotBlank() }
+        )
+        assertEquals(23, com.example.data.ScholarPolicyAndEnvCatalog.constitutionEntries.size)
+
+        // Verify Pure Hindi option splitter helper
+        assertEquals(
+            "7वीं अनुसूची",
+            com.example.data.localizedOption("7th Schedule / 7वीं अनुसूची", com.example.data.ContentLanguage.HINDI)
+        )
+        assertEquals(
+            "7th Schedule",
+            com.example.data.localizedOption("7th Schedule / 7वीं अनुसूची", com.example.data.ContentLanguage.ENGLISH)
+        )
+
         // Verify JobAlertCategory includes Answer Keys & Exam Dates for Google Search
         val cats = com.example.core.JobAlertCategory.entries
         assertTrue(cats.contains(com.example.core.JobAlertCategory.ANSWER_KEY))
         assertTrue(cats.contains(com.example.core.JobAlertCategory.EXAM_DATES))
         assertTrue(com.example.core.JobAlertCategory.ANSWER_KEY.searchQuery.contains("answer key", true))
 
-        // Verify DifficultyQuestionBank automatically contains all 80 AdvanceContentHub + deep lab MCQs
+        // Verify DifficultyQuestionBank automatically contains all 100 AdvanceContentHub + Constitution + Wave + lab MCQs
         val allIds = com.example.data.DifficultyQuestionBank.allWithDifficulty().map { it.mcq.id }.toSet()
         assertTrue(hub.gradedExamMcqs.all { it.mcq.id in allIds })
         assertTrue("aw6_1" in allIds)
         assertTrue("aw15_1" in allIds)
+        assertTrue("cf_1" in allIds)
+        assertTrue("cf_10" in allIds)
+        assertTrue("hw_1" in allIds)
+        assertTrue("hw_10" in allIds)
+        assertTrue("hw2_1" in allIds)
+        assertTrue("hw2_10" in allIds)
         assertTrue("cp_lab_1" in allIds)
         assertTrue("ev_q1" in allIds)
 
-        // Verify LastReadTracker default bilingual title for ADVANCE_CONTENT_VAULT
+        // Verify Translator Lexicon (Synonyms, Antonyms, पर्यायवाची, विलोमशब्द, मुहावरे)
+        val lex = com.example.data.TranslatorLexiconCatalog
+        assertTrue(lex.englishSynAnt.size >= 25)
+        assertTrue(lex.hindiParyayvachi.size >= 25)
+        assertTrue(lex.hindiVilom.size >= 25)
+        assertTrue(lex.hindiMuhavare.size >= 25)
+        val enLook = lex.lookup("Benevolent")
+        assertTrue(enLook.synonyms.isNotEmpty() && enLook.antonyms.isNotEmpty())
+        val hiLook = lex.lookup("कमल")
+        assertTrue(hiLook.paryayvachi.isNotEmpty())
+        val vilLook = lex.lookup("उत्कर्ष")
+        assertTrue(vilLook.vilom.isNotEmpty())
+
+        // Verify Official Job Portals (zero Firebase dependency)
+        assertTrue(com.example.core.FreeJobAlertFetcher.officialPortals.size >= 8)
+
+        // Verify LastReadTracker default bilingual title for ADVANCE_CONTENT_VAULT & CONSTITUTION_DIGEST
         val context = ApplicationProvider.getApplicationContext<Context>()
         com.example.core.LastReadTracker.record(context, com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT)
         val saved = com.example.core.LastReadTracker.load(context)
         assertEquals(com.example.data.model.ActiveToolOverlay.ADVANCE_CONTENT_VAULT, saved?.overlay)
-        assertTrue(saved?.titleEn?.contains("51") == true)
+        assertTrue(saved?.titleEn?.contains("1000 Capsules") == true)
         com.example.core.LastReadTracker.clear(context)
 
-        // Smoke-test AdvanceContentVaultScreen UI (filter by PGDCA, switch to Auto Quiz)
+        // Verify 1,000 unique bilingual Mastery Capsules & StudentSuperContentCatalog
+        val thousand = com.example.data.ThousandCapsuleMasteryEngine.allCapsules
+        assertEquals(1_000, thousand.size)
+        assertEquals(1_000, thousand.map { it.id }.toSet().size)
+        assertTrue(thousand.all { it.titleEn.isNotBlank() && it.bodyEn.isNotBlank() && it.bodyHi.isNotBlank() })
+        assertTrue(com.example.data.StudentSuperContentCatalog.allItems.size >= 20)
+        assertEquals(4, com.example.data.StudentSuperContentCatalog.matchTables.size)
+        assertEquals(4, com.example.data.StudentSuperContentCatalog.buildDailyRecoveryPlan("Polity").size)
+
+        // Smoke-test AdvanceContentVaultScreen (Pure Hindi, Waves, 1000 Pack, Super Content, SRS Queue, 15-Min Plan, Quiz)
+        val screenIdx = androidx.compose.runtime.mutableIntStateOf(0)
         composeRule.setContent {
             ScholarDeskTheme(darkTheme = false) {
-                com.example.ui.screens.AdvanceContentVaultScreen(onBack = {}, onShowMessage = {})
+                if (screenIdx.intValue == 0) {
+                    com.example.ui.screens.AdvanceContentVaultScreen(onBack = {}, onShowMessage = {})
+                } else {
+                    com.example.ui.screens.ConstitutionDigestScreen(onBack = {}, onShowMessage = {})
+                }
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_lang_hindi").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("adv_exam_pgdca").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_tab_waves").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("adv_tab_thousand").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mastery_mode_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mastery_mode_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mastery_mode_3").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("adv_tab_quiz").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("adv_diff_medium").performClick()
         composeRule.waitForIdle()
+
+        composeRule.runOnUiThread { screenIdx.intValue = 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("const_lang_hindi").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("const_cats_row").performScrollToNode(hasTestTag("const_chip_schedule"))
+        composeRule.onNodeWithTag("const_chip_schedule").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("const_cats_row").performScrollToNode(hasTestTag("const_chip_amendment"))
+        composeRule.onNodeWithTag("const_chip_amendment").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun pinchToZoomContainer_twoFingerSpreadOutZoomsAndResetsCleanly() {
+        var zoomState = androidx.compose.runtime.mutableFloatStateOf(1.0f)
+        composeRule.setContent {
+            ScholarDeskTheme(darkTheme = false) {
+                com.example.ui.components.PinchToZoomContainer(
+                    committedZoom = zoomState.floatValue,
+                    onZoomCommit = { zoomState.floatValue = it },
+                    modifier = androidx.compose.ui.Modifier.testTag("zoom_test_root")
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "Constitution of India — संविधान",
+                            modifier = androidx.compose.ui.Modifier.testTag("zoom_test_text")
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Slide two fingers outward (spread from 60px apart to 220px apart)
+        composeRule.onNodeWithTag("zoom_test_root").performTouchInput {
+            val centerY = center.y
+            pinch(
+                start0 = androidx.compose.ui.geometry.Offset(center.x - 30f, centerY),
+                end0 = androidx.compose.ui.geometry.Offset(center.x - 110f, centerY),
+                start1 = androidx.compose.ui.geometry.Offset(center.x + 30f, centerY),
+                end1 = androidx.compose.ui.geometry.Offset(center.x + 110f, centerY),
+                durationMillis = 300L
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected two-finger outward slide to zoom content > 1.0f, got ${zoomState.floatValue}",
+            zoomState.floatValue > 1.1f
+        )
+        composeRule.onNodeWithTag("content_zoom_pill").assertExists()
+        composeRule.onNodeWithTag("content_zoom_reset_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1.0f, zoomState.floatValue, 0.01f)
     }
 }
 
